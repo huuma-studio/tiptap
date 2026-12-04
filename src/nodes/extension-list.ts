@@ -31,6 +31,15 @@ import { ToolBarButton } from "../editor/toolbar.ts";
 /** Tiptap bullet list node with a toolbar toggle button. */
 export const BulletListExtension: EditorExtension<typeof BulletList> = {
   extension: BulletList,
+  blocks: [
+    {
+      id: "bullet-list",
+      label: "Bullet list",
+      keywords: ["ul", "unordered", "bulleted"],
+      icon: ListIcon,
+      run: (editor) => editor.chain().focus().toggleBulletList().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("bulletList"),
@@ -49,6 +58,15 @@ export const BulletListExtension: EditorExtension<typeof BulletList> = {
  */
 export const OrderedListExtension: EditorExtension<typeof OrderedList> = {
   extension: OrderedList,
+  blocks: [
+    {
+      id: "numbered-list",
+      label: "Numbered list",
+      keywords: ["ol", "ordered"],
+      icon: ListOrderedIcon,
+      run: (editor) => editor.chain().focus().toggleOrderedList().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("orderedList"),
@@ -73,6 +91,15 @@ export const ListItemExtension: EditorExtension<typeof ListItem> = {
  */
 export const TaskListExtension: EditorExtension<typeof TaskList> = {
   extension: TaskList,
+  blocks: [
+    {
+      id: "task-list",
+      label: "Task list",
+      keywords: ["todo", "checkbox", "checklist"],
+      icon: ListTodoIcon,
+      run: (editor) => editor.chain().focus().toggleTaskList().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("taskList"),

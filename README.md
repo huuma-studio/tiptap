@@ -52,10 +52,59 @@ settings in the app and work from npm (via JSR's npm registry) as well as Deno.
 | `on-blur`, `on-focus` | `(editor, event)`: when the focus leaves or enters the editor (its text and toolbar; moving between them doesn't count). |
 | `on-create` | `(editor)`: once the Tiptap editor exists, in the browser. |
 | `placeholder` | Text shown while the editor is empty. |
+| `linePlaceholder` | Text shown on the empty line the cursor is on, e.g. "Type / for blocks". |
 | `label` | The text area's accessible name (`aria-label`). |
 | `class` | Classes added to the wrapper (`.rich-text-editor`, or the read-only `.rich-text-content`). |
-| `toolbar` | `false` hides the toolbar. |
+| `toolbar` | `true` (default): above the text; `false`: none; `"bubble"`: over selected text, with the buttons that format text. |
 | `toolbarLabel` | The toolbar's accessible name (default "Formatting"). |
+| `slashMenu` | `true`: typing `/` (at the start of a line or after a space) opens a menu of the extensions' blocks. |
+| `blockItems` | More items for the slash menu, after the extensions' blocks. |
+| `menus` | Other menus that open as their trigger is typed, e.g. `[[` for links to pages (see [Menus](#menus)). |
+| `inserter` | `true`: an empty line the cursor is on shows a + button to its left, which opens the slash menu. |
+
+### Menus
+
+A document editor, as in Notion or Coda, without a fixed toolbar: a bubble
+over selected text, `/` for blocks, and a + beside empty lines.
+
+```tsx
+<RichTextEditor
+  editable
+  extensions={extensions}
+  toolbar="bubble"
+  slashMenu
+  inserter
+  linePlaceholder="Type / for blocks"
+/>
+```
+
+The slash menu offers the `blocks` of the extensions (paragraph, headings,
+lists, table, divider, quote, code block), filtered by what's typed after the
+`/`; arrows, Enter or Tab, and Escape work it. An app adds its own items with
+`blockItems`, and its own menus with `menus`: a `TriggerMenu` names its
+trigger (`char`), its `label`, and its `items`, a list (filtered like the
+slash menu) or a function of what's typed after the trigger. A `MenuItem`'s
+`run(editor)` is called once the trigger and the query are removed:
+
+```tsx
+const pages: TriggerMenu = {
+  char: "[[",
+  label: "Link to a page",
+  afterSpace: false, // also right after a word
+  allowSpaces: true, // page titles have spaces
+  items: (query) =>
+    titles
+      .filter((title) => title.toLowerCase().includes(query.toLowerCase()))
+      .map((title) => ({
+        id: title,
+        label: title,
+        run: (editor) => editor.chain().focus().insertContent(`[[${title}]] `).run(),
+      })),
+};
+```
+
+Extensions of an app's own add blocks to the slash menu with `blocks:
+MenuItem[]`, and their toolbar button to the bubble with `bubble: true`.
 
 ### Read-only
 
@@ -193,6 +242,16 @@ with `--rich-text-editor-border: none`.
   `markdownToJSON` and `jsonToMarkdown`
 - `@huuma/tiptap/schema` — Validation schema for Tiptap document JSON
   (integrates with `@huuma/validate`)
+- `@huuma/tiptap/pattern-link` — Text matching a pattern shown as a link while
+  it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
+  stays as it is. `PatternLinkExtension({ pattern, link })`, and
+  `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.8
+
+Nothing has to change: 0.9 adds the bubble toolbar (`toolbar="bubble"`), the
+slash menu, trigger menus, the + inserter, `linePlaceholder` and
+`@huuma/tiptap/pattern-link`. Extensions may declare `blocks` and `bubble`.
 
 ## Upgrading from 0.6
 

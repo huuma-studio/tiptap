@@ -13,6 +13,15 @@ import TextQuoteIcon from "@huuma/icons/lucide/text-quote";
 /** Tiptap blockquote node with a toolbar toggle button. */
 const BlockquoteExtension: EditorExtension<typeof Blockquote> = {
   extension: Blockquote,
+  blocks: [
+    {
+      id: "quote",
+      label: "Quote",
+      keywords: ["blockquote", "citation"],
+      icon: TextQuoteIcon,
+      run: (editor) => editor.chain().focus().toggleBlockquote().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("blockquote"),

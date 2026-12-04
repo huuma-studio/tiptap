@@ -13,6 +13,7 @@ import ItalicIcon from "@huuma/icons/lucide/italic";
 /** Tiptap italic mark with a toolbar toggle button. */
 const ItalicExtension: EditorExtension<typeof Italic> = {
   extension: Italic,
+  bubble: true,
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("italic"),
