@@ -13,6 +13,7 @@ import CodeIcon from "@huuma/icons/lucide/code";
 /** Tiptap inline code mark with a toolbar toggle button. */
 const CodeExtension: EditorExtension<typeof Code> = {
   extension: Code,
+  bubble: true,
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("code"),

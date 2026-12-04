@@ -24,6 +24,126 @@ const styles = css`
   .rich-text-editor:where(.dark, .dark *) {
     background-color: var(--rich-text-editor-bg-color, rgb(20 24 29));
   }
+  /* What floats over the text (the bubble, menus, the + button) is placed
+     in the editor's wrapper. */
+  .rich-text-editor {
+    position: relative;
+  }
+  /* The toolbar over selected text (toolbar="bubble"). */
+  .rich-text-editor__bubble {
+    position: absolute;
+    z-index: 30;
+    transform: translate(-50%, calc(-100% - 0.5rem));
+    background-color: var(--rich-text-editor-popover-bg-color, white);
+    border: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.1));
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+    white-space: nowrap;
+    .rich-text-editor__toolbar {
+      margin: 0;
+      list-style: none;
+    }
+  }
+  /* A menu opened by a trigger: the slash menu, links, … */
+  .rich-text-editor__menu {
+    position: absolute;
+    z-index: 30;
+    width: max-content;
+    min-width: 15rem;
+    max-width: min(22rem, 90vw);
+    max-height: 20rem;
+    overflow-y: auto;
+    padding: 0.375rem 0;
+    background-color: var(--rich-text-editor-popover-bg-color, white);
+    border: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.1));
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+    font-size: var(--text-sm, 0.875rem);
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+  }
+  .rich-text-editor__menu__label {
+    margin: 0;
+    padding: 0.25rem 0.75rem 0.375rem;
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.45));
+  }
+  .rich-text-editor__menu__item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.375rem 0.75rem;
+    cursor: pointer;
+    &[aria-selected="true"] {
+      background-color: var(--color-primary-50, rgb(0 0 0 / 0.05));
+    }
+  }
+  .rich-text-editor__menu__icon {
+    display: flex;
+    color: var(--color-primary-700, rgb(0 0 0 / 0.6));
+  }
+  .rich-text-editor__menu__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rich-text-editor__menu__hint,
+  .rich-text-editor__menu__empty {
+    color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.45));
+  }
+  .rich-text-editor__menu__empty {
+    margin: 0;
+    padding: 0.375rem 0.75rem;
+  }
+  /* The + button beside an empty line (inserter): opens the slash menu. */
+  .rich-text-editor__inserter {
+    position: absolute;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    transform: translate(calc(-100% - 0.5rem), -50%);
+    border: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.15));
+    border-radius: 9999px;
+    background-color: var(--rich-text-editor-popover-bg-color, white);
+    color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.45));
+    cursor: pointer;
+    &:hover {
+      color: var(--color-primary-700, rgb(0 0 0 / 0.8));
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-primary-400, rgb(0 0 0 / 0.4));
+      outline-offset: 1px;
+    }
+  }
+  :where(.dark, .dark *)
+    :is(.rich-text-editor__bubble, .rich-text-editor__menu, .rich-text-editor__inserter) {
+    background-color: var(--rich-text-editor-popover-bg-color, rgb(28 33 40));
+  }
+  /* Text that's a link by its pattern (@huuma/tiptap/pattern-link). */
+  .rich-text-editor__pattern-link {
+    color: var(--color-primary-700, inherit);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  /* The hint on the empty line the cursor is on (linePlaceholder). */
+  .rich-text-editor--line-placeholder .tiptap p.is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.4));
+  }
 
   .rich-text-editor__toolbar {
     display: flex;

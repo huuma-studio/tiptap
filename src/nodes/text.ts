@@ -9,6 +9,7 @@
  * @module
  */
 
+import PilcrowIcon from "@huuma/icons/lucide/pilcrow";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
@@ -22,6 +23,15 @@ const DocumentExtension: EditorExtension<typeof Document> = {
 
 const ParagraphExtension: EditorExtension<typeof Paragraph> = {
   extension: Paragraph,
+  blocks: [
+    {
+      id: "paragraph",
+      label: "Text",
+      keywords: ["paragraph", "plain"],
+      icon: PilcrowIcon,
+      run: (editor) => editor.chain().focus().setParagraph().run(),
+    },
+  ],
 };
 
 const TextExtension: EditorExtension<typeof Text> = {

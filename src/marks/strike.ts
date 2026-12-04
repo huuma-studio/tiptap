@@ -13,6 +13,7 @@ import StrikethroughIcon from "@huuma/icons/lucide/strikethrough";
 /** Tiptap strikethrough mark with a toolbar toggle button. */
 const StrikeExtension: EditorExtension<typeof Strike> = {
   extension: Strike,
+  bubble: true,
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("strike"),

@@ -60,6 +60,7 @@ const LinkExtension: EditorExtension<typeof Link> = {
       target: "_blank",
     },
   }),
+  bubble: true,
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("link"),

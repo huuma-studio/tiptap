@@ -13,6 +13,15 @@ import CodeXmlIcon from "@huuma/icons/lucide/code-xml";
 /** Tiptap code block node with a toolbar toggle button. */
 const CodeBlockExtension: EditorExtension<typeof CodeBlock> = {
   extension: CodeBlock,
+  blocks: [
+    {
+      id: "code-block",
+      label: "Code block",
+      keywords: ["pre", "snippet", "```"],
+      icon: CodeXmlIcon,
+      run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("codeBlock"),
