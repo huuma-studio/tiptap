@@ -25,7 +25,7 @@ import {
   type Node,
 } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
-import { TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 
 import { generateJSON } from "@tiptap/html";
 import { renderToHTMLString } from "@tiptap/static-renderer/pm/html-string";
@@ -84,6 +84,11 @@ export interface EditorExtension<T extends Mark | Node | Extension> {
    * it's in the bubble toolbar (`toolbar="bubble"`).
    */
   bubble?: boolean;
+  /**
+   * Buttons over a selected node of this extension's (e.g. an image's alt
+   * text), when the editor has a toolbar: the bubble a selected node gets.
+   */
+  nodeBubble?: (editorRef: Ref<Tiptap | null>) => JSX.Element;
 }
 
 /** Numbers the editors' menus, for their ids. */
@@ -102,6 +107,7 @@ export class Editor {
   #toolbarElements: ((editorRef: Ref<Tiptap | null>) => JSX.Element)[] = [];
   #bubbleElements: ((editorRef: Ref<Tiptap | null>) => JSX.Element)[] = [];
   #blocks: MenuItem[] = [];
+  #nodeBubbles = new Map<string, (editorRef: Ref<Tiptap | null>) => JSX.Element>();
   #format?: ContentFormat;
 
   /** Creates an editor instance from the given set of extensions. */
@@ -117,6 +123,9 @@ export class Editor {
         if (extension.bubble) this.#bubbleElements.push(extension.toolbarElement);
       }
       this.#blocks.push(...(extension.blocks ?? []));
+      if (extension.nodeBubble) {
+        this.#nodeBubbles.set(extension.extension.name, extension.nodeBubble);
+      }
     });
     // Without formats of selected text, the bubble has all the buttons.
     if (!this.#bubbleElements.length) this.#bubbleElements = this.#toolbarElements;
@@ -406,6 +415,16 @@ export class Editor {
       }
     };
 
+    /** Where the top middle of the node at `pos` is in the wrapper; null if it can't be told. */
+    const placeNode = (pos: number) => {
+      if (!tiptap || !wrapper) return null;
+      const dom = tiptap.view.nodeDOM(pos);
+      if (!(dom instanceof globalThis.Element)) return null;
+      const at = dom.getBoundingClientRect();
+      const box = wrapper.getBoundingClientRect();
+      return { top: at.top - box.top, left: Math.max(0, at.left - box.left + at.width / 2) };
+    };
+
     let match: TriggerMatch | null =
       tiptap?.isFocused && tiptap.isEditable && allMenus.length
         ? findTrigger(tiptap.state, allMenus)
@@ -472,8 +491,18 @@ export class Editor {
       !selection.$from.parent.type.spec.code
         ? [place(selection.from), place(selection.to)]
         : null;
-    const bubble =
-      bubbleAt?.[0] && bubbleAt[1]
+    // A selected node with buttons of its own (e.g. an image): over it.
+    const nodeBubble =
+      toolbar !== false &&
+      tiptap?.isFocused &&
+      tiptap.isEditable &&
+      selection instanceof NodeSelection
+        ? this.#nodeBubbles.get(selection.node.type.name)
+        : undefined;
+    const nodeAt = nodeBubble && selection ? placeNode(selection.from) : null;
+    const bubble = nodeAt
+      ? nodeAt
+      : bubbleAt?.[0] && bubbleAt[1]
         ? {
             top: Math.min(bubbleAt[0].top, bubbleAt[1].top),
             left: Math.max(0, (bubbleAt[0].left + bubbleAt[1].left) / 2),
@@ -522,7 +551,9 @@ export class Editor {
             style: `top: ${bubble.top}px; left: ${bubble.left}px`,
             children: jsx(ToolBar, {
               label: toolbarLabel,
-              children: this.#bubbleElements.map((element) => element(editorRef)),
+              children: nodeAt
+                ? [nodeBubble!(editorRef)]
+                : this.#bubbleElements.map((element) => element(editorRef)),
             }),
           }),
         match &&

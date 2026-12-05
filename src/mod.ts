@@ -374,6 +374,81 @@ const styles = css`
     li[data-checked="true"] > div {
       color: var(--color-primary-700, rgb(0 0 0 / 0.6));
     }
+
+    /* Images (@huuma/tiptap/nodes/image): as wide as the text at most; one
+       alone on its line is a block. */
+    img {
+      display: inline-block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 0.25rem;
+      vertical-align: bottom;
+    }
+
+    p > img:only-child {
+      display: block;
+    }
+
+    /* An image from a source that isn't allowed: its alt text, not loaded. */
+    .rich-text-image--blocked {
+      color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.55));
+      font-style: italic;
+    }
+  }
+
+  /* A selected image, and one being dragged. */
+  .tiptap img.ProseMirror-selectednode {
+    outline: 3px solid var(--color-primary-300, rgb(0 0 0 / 0.3));
+    outline-offset: 2px;
+  }
+
+  /* Where an image that's being uploaded goes, with its progress. */
+  .rich-text-editor__image-upload {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.25rem 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px dashed var(--color-primary-200, rgb(0 0 0 / 0.25));
+    border-radius: 0.375rem;
+    font-size: var(--text-sm, 0.875rem);
+    color: var(--rich-text-editor-placeholder-color, rgb(0 0 0 / 0.55));
+    user-select: none;
+  }
+
+  .rich-text-editor__image-upload::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 9999px;
+    animation: rich-text-editor-spin 0.8s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rich-text-editor__image-upload::before {
+      animation: none;
+    }
+  }
+
+  @keyframes rich-text-editor-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Text in a toolbar button (e.g. "Alt text"), where most have an icon. */
+  .rich-text-editor__toolbar__text {
+    display: inline-block;
+    padding: 0 0.25rem;
+    font-size: var(--text-sm, 0.875rem);
+    line-height: 1.125rem;
+  }
+
+  :where(.dark, .dark *) .rich-text-editor__image-upload,
+  :where(.dark, .dark *) :is(.tiptap, .rich-text-content) .rich-text-image--blocked {
+    color: var(--rich-text-editor-placeholder-color, rgb(255 255 255 / 0.55));
   }
 
   /* Read-only: its checkboxes are disabled (RichTextEditor), but show as

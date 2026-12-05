@@ -114,7 +114,8 @@ lists, task lists, tables, code) at the size of where it's placed. No editor is
 created and no DOM is needed, so it renders on the server, also in Cloudflare
 Workers and Deno Deploy. Only what the extensions' schema knows is rendered:
 text and attributes are escaped, raw HTML in Markdown shows as text, images
-become links to them ("Image: alt text", nothing is loaded), links other than
+become links to them ("Image: alt text", nothing is loaded; with the
+[image extension](#images), those from sources it allows are shown), links other than
 safe URLs show as their text, and named character references (`&copy;`,
 `&mdash;`) as their characters, outside code. That makes it fit for rendering
 Markdown from elsewhere, e.g. a model's answer:
@@ -182,6 +183,52 @@ const markdown = jsonToMarkdown(json, extensions);
 The `Editor` class also has `toJSON(content)`, `toMarkdown(content)` and
 `serialize(content, "html" | "json" | "markdown")`.
 
+### Images
+
+`@huuma/tiptap/nodes/image` shows Markdown images (`![alt](src)`) as images,
+in the editor and read-only, and adds images to the text. The library stores
+nothing: the app's `upload` takes a file and returns where it's served.
+
+```tsx
+import { ImageExtension } from "@huuma/tiptap/nodes/image";
+
+const ImagesExtension = ImageExtension({
+  // Store the file, telling `progress` the share sent (0–1); return its address.
+  upload: async (file, progress) => ({ src: await uploadImage(file, progress) }),
+  // Only the app's own images are shown as images.
+  allowSrc: (src) => /^\/images\/\d+$/.test(src),
+  maxSize: 10 * 1024 * 1024,
+  onError: (error) => showMessage(error.message),
+});
+
+<RichTextEditor
+  editable
+  extensions={[...TextExtensions, LinkExtension, ImagesExtension, MarkdownExtension]}
+  toolbar="bubble"
+  slashMenu
+/>;
+```
+
+- **Adding images.** With `upload`, the slash menu has an "Image" block (and
+  the toolbar an Image button) that opens the file picker; pasting or dropping
+  image files uploads them too. Each shows a placeholder with its progress
+  where it goes, while the text can still be edited; a failed upload loses only
+  its placeholder and goes to `onError` (default: `console.error`). Text pasted
+  with a picture of it (e.g. from a word processor) pastes as text. Only
+  `accept` types are uploaded: PNG, JPEG, GIF and WebP by default (no SVG: it
+  can carry scripts); files over `maxSize` go to `onError`.
+- **Only images from allowed sources.** Showing an image loads it from its
+  host, telling it who's looking. Only images whose `src` passes `allowSrc` are
+  shown as images, also read-only; by default those on the app's own origin
+  (`/…`, see `sameOriginPath`). Others show as links to them ("Image: alt
+  text") and keep their Markdown; pasted HTML drops them.
+- **Alt text.** A selected image (click it, or reach it with the arrow keys)
+  gets a bubble with its alt text; the button, or Enter, asks for it. The
+  rendered `<img>` always has an `alt`.
+
+The extension's `nodeBubble` is what makes the bubble: an extension of an
+app's own can give its selected nodes buttons the same way.
+
 ## Theming
 
 The registered stylesheet is token-driven: toolbar buttons, active states, code,
@@ -227,6 +274,7 @@ with `--rich-text-editor-border: none`.
 - `@huuma/tiptap/nodes/blockquote` — Blockquotes
 - `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header
 - `@huuma/tiptap/nodes/horizontal-rule` — Dividers (`---`)
+- `@huuma/tiptap/nodes/image` — Images, uploaded by the app (`ImageExtension({ upload, allowSrc })`, see [Images](#images))
 
 ### Marks
 
@@ -246,6 +294,14 @@ with `--rich-text-editor-border: none`.
   it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.9
+
+Nothing has to change: 0.10 adds `@huuma/tiptap/nodes/image` and the
+`nodeBubble` of extensions. Without the image extension, images stay links to
+them, as before. One fix: a Markdown image alone in its paragraph now stays in
+that paragraph (as a link without the image extension); before, its text was
+put outside any paragraph and lost its link.
 
 ## Upgrading from 0.8
 
