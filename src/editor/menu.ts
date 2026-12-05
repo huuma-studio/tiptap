@@ -75,8 +75,11 @@ export function findTrigger(state: EditorState, menus: TriggerMenu[]): TriggerMa
   const parent = $from.parent;
   if (!parent.isTextblock || parent.type.spec.code) return null;
   if ($from.marks().some((mark) => mark.type.spec.code)) return null;
-  // Other inline content counts as one character that no trigger has.
-  const before = parent.textBetween(0, $from.parentOffset, undefined, "￼");
+  // A line break (Shift+Enter) starts a line; other inline content counts as
+  // one character that no trigger has.
+  const before = parent.textBetween(0, $from.parentOffset, undefined, (leaf) =>
+    leaf.type.name === "hardBreak" ? "\n" : "￼",
+  );
   let found: TriggerMatch | null = null;
   for (const menu of menus) {
     const start = before.lastIndexOf(menu.char);

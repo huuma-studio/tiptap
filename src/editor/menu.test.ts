@@ -3,12 +3,15 @@ import { getSchema } from "@tiptap/core";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 
 import { filterItems, findTrigger, type MenuItem, type TriggerMenu } from "./menu.ts";
-import TextExtensions from "../nodes/text.ts";
+import TextExtensions, { HardBreakExtension } from "../nodes/text.ts";
 import CodeBlockExtension from "../nodes/code-block.ts";
 import CodeExtension from "../marks/code.ts";
 
 const schema = getSchema(
   [...TextExtensions, CodeBlockExtension, CodeExtension].map((each) => each.extension),
+);
+const hardBreakSchema = getSchema(
+  [...TextExtensions, HardBreakExtension].map((each) => each.extension),
 );
 
 /** A state with one paragraph of `text` (or a code block), the cursor at its end. */
@@ -89,4 +92,24 @@ test("items are filtered by their label's start first, then words and keywords",
   expect(filterItems(items, "TA").map((each) => each.label)).toEqual(["Task list"]);
   expect(filterItems(items, "h1").map((each) => each.label)).toEqual(["Heading 1"]);
   expect(filterItems(items, "nothing")).toEqual([]);
+});
+
+test("a slash right after a line break (Shift+Enter) opens the menu", () => {
+  const doc = hardBreakSchema.nodeFromJSON({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "First" },
+          { type: "hardBreak" },
+          { type: "text", text: "/he" },
+        ],
+      },
+    ],
+  });
+  const state = EditorState.create({ doc, schema: hardBreakSchema });
+  // "First" (5) + the break (1) + "/he" (3), after the paragraph's start.
+  const at = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 10)));
+  expect(findTrigger(at, [slash])).toMatchObject({ query: "he", from: 7, to: 10 });
 });

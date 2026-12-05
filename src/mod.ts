@@ -396,7 +396,8 @@ const styles = css`
     }
   }
 
-  .rich-text-editor:where(.dark, .dark *) .tiptap p.is-editor-empty:first-child::before {
+  .rich-text-editor:where(.dark, .dark *) .tiptap p.is-editor-empty:first-child::before,
+  .rich-text-editor--line-placeholder:where(.dark, .dark *) .tiptap p.is-empty::before {
     color: var(--rich-text-editor-placeholder-color, rgb(255 255 255 / 0.4));
   }
 

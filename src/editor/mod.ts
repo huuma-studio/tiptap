@@ -360,7 +360,16 @@ export class Editor {
         editorRef.set = tiptap;
         create?.(tiptap);
       }
+      // What floats over the text is placed from where the text is: placed
+      // again when the editor's size changes (text wraps differently).
+      const floats = toolbar === "bubble" || slashMenu || triggerMenus.length > 0 || inserter;
+      const resized =
+        floats && wrapperRef.get && typeof ResizeObserver === "function"
+          ? new ResizeObserver(() => updateRevision())
+          : null;
+      if (resized && wrapperRef.get) resized.observe(wrapperRef.get);
       return () => {
+        resized?.disconnect();
         return editorRef.get?.destroy();
       };
     });
@@ -414,8 +423,15 @@ export class Editor {
       if (!match || !tiptap || event.isComposing) return false;
       const move = (by: number) => {
         if (!items.length) return true;
-        activeRef.set = { key: queryKey, index: (active + by + items.length) % items.length };
+        const index = (active + by + items.length) % items.length;
+        activeRef.set = { key: queryKey, index };
         updateRevision();
+        // The menu scrolls: the item Enter would choose stays in view.
+        globalThis.requestAnimationFrame?.(() =>
+          globalThis.document
+            ?.getElementById(optionId(menuIdRef.get, index))
+            ?.scrollIntoView({ block: "nearest" }),
+        );
         return true;
       };
       if (event.key === "ArrowDown") return move(1);
@@ -467,6 +483,7 @@ export class Editor {
     const $from = selection?.$from;
     const inserterAt =
       inserter &&
+      slashMenu &&
       tiptap?.isFocused &&
       tiptap.isEditable &&
       !match &&
@@ -602,7 +619,7 @@ interface EditableOptions {
   menus?: TriggerMenu[];
   /**
    * Whether an empty line the cursor is on shows a + button to its left,
-   * which opens the slash menu. Defaults to `false`.
+   * which opens the slash menu (so only with `slashMenu`). Defaults to `false`.
    */
   inserter?: boolean;
 }

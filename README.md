@@ -60,7 +60,7 @@ settings in the app and work from npm (via JSR's npm registry) as well as Deno.
 | `slashMenu` | `true`: typing `/` (at the start of a line or after a space) opens a menu of the extensions' blocks. |
 | `blockItems` | More items for the slash menu, after the extensions' blocks. |
 | `menus` | Other menus that open as their trigger is typed, e.g. `[[` for links to pages (see [Menus](#menus)). |
-| `inserter` | `true`: an empty line the cursor is on shows a + button to its left, which opens the slash menu. |
+| `inserter` | `true`: an empty line the cursor is on shows a + button to its left, which opens the slash menu (so only with `slashMenu`). |
 
 ### Menus
 
