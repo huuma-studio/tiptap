@@ -14,6 +14,15 @@ import { ToolBarButton } from "../editor/toolbar.ts";
 /** Tiptap horizontal rule node with a toolbar button to insert one. */
 const HorizontalRuleExtension: EditorExtension<typeof HorizontalRule> = {
   extension: HorizontalRule,
+  blocks: [
+    {
+      id: "divider",
+      label: "Divider",
+      keywords: ["hr", "horizontal rule", "line", "separator"],
+      icon: SeparatorHorizontalIcon,
+      run: (editor) => editor.chain().focus().setHorizontalRule().run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       label: "Divider",

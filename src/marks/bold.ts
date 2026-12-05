@@ -13,6 +13,7 @@ import BoldIcon from "@huuma/icons/lucide/bold";
 /** Tiptap bold mark with a toolbar toggle button. */
 const BoldExtension: EditorExtension<typeof Bold> = {
   extension: Bold,
+  bubble: true,
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("bold"),

@@ -19,7 +19,7 @@ import Heading from "@tiptap/extension-heading";
 import type { Editor } from "@tiptap/core";
 import type { Ref } from "@huuma/ui/ref";
 
-import type { EditorExtension } from "../editor/mod.ts";
+import type { EditorExtension, MenuItem } from "../editor/mod.ts";
 import { ToolBarButton } from "../editor/toolbar.ts";
 
 type Levels = (1 | 2 | 3 | 4 | 5 | 6)[];
@@ -48,6 +48,16 @@ const toolbarElement =
     });
   };
 
+/** The slash menu's blocks: a heading of each level. */
+const blocks = (levels: Levels): MenuItem[] =>
+  levels.map((level) => ({
+    id: `heading-${level}`,
+    label: `Heading ${level}`,
+    keywords: [`h${level}`, "title"],
+    icon: icons[level - 1],
+    run: (editor) => editor.chain().focus().setHeading({ level }).run(),
+  }));
+
 /**
  * Tiptap heading node with toolbar buttons for each enabled level.
  *
@@ -59,10 +69,12 @@ const HeadingExtension: EditorExtension<typeof Heading> & {
 } = {
   extension: Heading.configure({ levels: defaultLevels }),
   toolbarElement: toolbarElement(defaultLevels),
+  blocks: blocks(defaultLevels),
   configure: (levels: (1 | 2 | 3 | 4 | 5 | 6)[]) => {
     return {
       extension: Heading.configure({ levels }),
       toolbarElement: toolbarElement(levels),
+      blocks: blocks(levels),
     };
   },
 };

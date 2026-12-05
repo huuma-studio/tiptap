@@ -21,6 +21,16 @@ import { ToolBarButton } from "../editor/toolbar.ts";
 /** Tiptap table node with a toolbar button to insert a table. */
 export const TableExtension: EditorExtension<typeof Table> = {
   extension: Table,
+  blocks: [
+    {
+      id: "table",
+      label: "Table",
+      keywords: ["grid", "rows", "columns"],
+      icon: TableIcon,
+      run: (editor) =>
+        editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    },
+  ],
   toolbarElement: (editor) => {
     return jsx(ToolBarButton, {
       active: editor.get?.isActive("table"),
