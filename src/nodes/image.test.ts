@@ -212,6 +212,84 @@ test("pasting image files uploads them; pasting text with a picture of it pastes
   await vi.waitFor(() => expect(editor.getMarkdown()).toBe("Hello![](/files/5) world"));
 });
 
+test("images uploaded together go in in their order, however their uploads finish", async () => {
+  const uploads = [
+    deferred<{ src: string }>(),
+    deferred<{ src: string }>(),
+    deferred<{ src: string }>(),
+  ];
+  let call = 0;
+  const upload = vi.fn(() => uploads[call++]!.promise);
+  const editor = editorWith({ upload });
+  const done = uploadImages(editor.view, [png("a.png"), png("b.png"), png("c.png")], 7, {
+    upload,
+    allowSrc,
+  });
+  const placeholders = () =>
+    Array.from(editor.view.dom.querySelectorAll(".rich-text-editor__image-upload")).map(
+      (each) => each.textContent,
+    );
+  expect(placeholders()).toEqual(["Uploading a.png…", "Uploading b.png…", "Uploading c.png…"]);
+  // The last finishes first: it waits for those before it.
+  uploads[2]!.resolve({ src: "/files/3" });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(editor.getMarkdown()).toBe("Hello world");
+  uploads[0]!.resolve({ src: "/files/1" });
+  uploads[1]!.resolve({ src: "/files/2" });
+  await done;
+  expect(editor.getMarkdown()).toBe("Hello ![](/files/1)![](/files/2)![](/files/3)world");
+  expect(placeholders()).toEqual([]);
+});
+
+test("an image pasted over text replaces it once it's there; a failed one leaves it", async () => {
+  const pasteOver = (editor: Tiptap) => {
+    // "world" selected.
+    editor.commands.setTextSelection({ from: 7, to: 12 });
+    const event = {
+      clipboardData: { files: [png()], getData: () => "" },
+      preventDefault: () => {},
+    } as unknown as ClipboardEvent;
+    editor.view.someProp("handlePaste", (handle) =>
+      handle(editor.view, event, editor.state.doc.slice(0, 0)),
+    );
+  };
+
+  const pending = deferred<{ src: string }>();
+  const editor = editorWith({ upload: () => pending.promise });
+  pasteOver(editor);
+  // Still there while it uploads, shown as about to be replaced.
+  expect(editor.getMarkdown()).toBe("Hello world");
+  expect(editor.view.dom.querySelector(".rich-text-editor__image-replaced")?.textContent).toBe(
+    "world",
+  );
+  pending.resolve({ src: "/files/7" });
+  await vi.waitFor(() => expect(editor.getMarkdown()).toBe("Hello ![](/files/7)"));
+  expect(editor.view.dom.querySelector(".rich-text-editor__image-replaced")).toBeNull();
+
+  const onError = vi.fn();
+  const failing = editorWith({ upload: () => Promise.reject(new Error("Network down")), onError });
+  pasteOver(failing);
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+  expect(failing.getMarkdown()).toBe("Hello world");
+  expect(failing.view.dom.querySelector(".rich-text-editor__image-replaced")).toBeNull();
+});
+
+test("Enter edits the alt text without uploads too", () => {
+  const editor = editorWith({}, "![](/files/1)");
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 1)));
+  vi.stubGlobal(
+    "prompt",
+    vi.fn(() => "A chart"),
+  );
+  const handled = editor.view.someProp("handleKeyDown", (handle) =>
+    handle(editor.view, new KeyboardEvent("keydown", { key: "Enter" })),
+  );
+  expect(handled).toBe(true);
+  expect(editor.getMarkdown()).toBe("![A chart](/files/1)");
+  vi.unstubAllGlobals();
+});
+
 test("Enter on a selected image edits its alt text", () => {
   const editor = editorWith({ upload: async () => ({ src: "/files/1" }) }, "![](/files/1)");
   editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 1)));

@@ -402,6 +402,11 @@ const styles = css`
     outline-offset: 2px;
   }
 
+  /* Text an image pasted over it will replace, once it's uploaded. */
+  .rich-text-editor__image-replaced {
+    opacity: 0.45;
+  }
+
   /* Where an image that's being uploaded goes, with its progress. */
   .rich-text-editor__image-upload {
     display: inline-flex;

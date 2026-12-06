@@ -111,7 +111,8 @@ interface Pending {
 }
 
 type UploadMeta =
-  | { add: { id: object; pos: number; element: HTMLElement | null } }
+  | { add: { id: object; pos: number; element: HTMLElement | null; order: number } }
+  | { replace: { id: object; from: number; to: number } }
   | { remove: object };
 
 const uploadsKey = new PluginKey<DecorationSet>("huumaImageUploads");
@@ -120,6 +121,13 @@ const uploadsKey = new PluginKey<DecorationSet>("huumaImageUploads");
 function placeholderAt(state: EditorState, id: object): number | null {
   const found = uploadsKey.getState(state)?.find(undefined, undefined, (spec) => spec.id === id);
   return found?.[0]?.from ?? null;
+}
+
+/** Where the text the images replace is now (it moves as the text is edited); null once it's gone. */
+function rangeOf(state: EditorState, id: object): { from: number; to: number } | null {
+  const found = uploadsKey.getState(state)?.find(undefined, undefined, (spec) => spec.id === id);
+  const range = found?.[0];
+  return range && range.to > range.from ? { from: range.from, to: range.to } : null;
 }
 
 /** The placeholder's element: its file's name and progress, read out as it changes. */
@@ -140,15 +148,19 @@ function imageFiles(files: FileList | readonly File[] | null | undefined, accept
 }
 
 /**
- * Uploads `files` to `pos`: a placeholder each, then the image in its
- * place. A failed or refused one only loses its placeholder.
+ * Uploads `files` to `at`: a placeholder each, then the image in its place,
+ * in the order of the files (one that's done waits for those before it). A
+ * failed or refused one only loses its placeholder. `at` may be a range,
+ * e.g. the text an image is pasted over: the first image that arrives
+ * replaces it, and it stays as it is when none does.
  */
 export function uploadImages(
   view: EditorView,
   files: File[],
-  pos: number,
+  at: number | { from: number; to: number },
   options: ImageOptions,
 ): Promise<void> {
+  const pos = typeof at === "number" ? at : at.from;
   const upload = options.upload;
   const onError = options.onError ?? ((error: Error) => console.error(error));
   if (!upload) return Promise.resolve();
@@ -165,28 +177,48 @@ export function uploadImages(
     id: {},
     element: placeholderElement(file),
   }));
-  const added: UploadMeta[] = pending.map((each) => ({
-    add: { id: each.id, pos, element: each.element },
+  const metas: UploadMeta[] = pending.map((each, order) => ({
+    add: { id: each.id, pos, element: each.element, order },
   }));
-  view.dispatch(view.state.tr.setMeta(uploadsKey, added));
+  // The text the images replace stays until the first one is there.
+  const range = typeof at === "number" || at.to <= at.from ? null : { id: {}, ...at };
+  if (range) metas.push({ replace: range });
+  view.dispatch(view.state.tr.setMeta(uploadsKey, metas));
 
   const allowSrc = options.allowSrc ?? sameOriginPath;
-  const uploads = accepted.map(async (file, index) => {
-    const { id, element } = pending[index]!;
-    const done = (insert?: UploadedImage) => {
-      if (view.isDestroyed) return;
-      const at = placeholderAt(view.state, id);
-      const tr = view.state.tr.setMeta(uploadsKey, [{ remove: id }]);
-      if (at !== null && insert) {
+  /** What each upload came to, in the files' order: the image, or nothing (failed). */
+  const results: (UploadedImage | null | undefined)[] = accepted.map(() => undefined);
+  let next = 0;
+  /** Puts the images that are done in, in order, as far as the first one still uploading. */
+  const insertDone = () => {
+    if (view.isDestroyed) return;
+    while (next < results.length && results[next] !== undefined) {
+      const { id } = pending[next]!;
+      const insert = results[next];
+      next++;
+      const place = placeholderAt(view.state, id);
+      const tr = view.state.tr;
+      const removed: UploadMeta[] = [{ remove: id }];
+      if (place !== null && insert) {
         const type = view.state.schema.nodes.image!;
         const image = type.create({ src: insert.src, alt: insert.alt ?? "" });
-        const $at = tr.doc.resolve(at);
-        const paragraph = view.state.schema.nodes.paragraph;
-        if ($at.parent.inlineContent) tr.insert(at, image);
-        else if (paragraph) tr.insert(at, paragraph.create(null, image));
+        const replaced = range && rangeOf(view.state, range.id);
+        if (replaced) {
+          tr.replaceWith(replaced.from, replaced.to, image);
+          removed.push({ remove: range.id });
+        } else {
+          const paragraph = view.state.schema.nodes.paragraph;
+          if (tr.doc.resolve(place).parent.inlineContent) tr.insert(place, image);
+          else if (paragraph) tr.insert(place, paragraph.create(null, image));
+        }
       }
-      view.dispatch(tr);
-    };
+      // All done: the text no image replaced stays as it is.
+      if (next === results.length && range) removed.push({ remove: range.id });
+      view.dispatch(tr.setMeta(uploadsKey, removed));
+    }
+  };
+  const uploads = accepted.map(async (file, index) => {
+    const { element } = pending[index]!;
     try {
       const uploaded = await upload(file, (share) => {
         if (element) {
@@ -196,11 +228,12 @@ export function uploadImages(
       if (!uploaded?.src || !allowSrc(uploaded.src)) {
         throw new Error(`The image's address isn't one images are shown from: ${uploaded?.src}`);
       }
-      done(uploaded);
+      results[index] = uploaded;
     } catch (caught) {
-      done();
+      results[index] = null;
       onError(caught instanceof Error ? caught : new Error(String(caught)), file);
     }
+    insertDone();
   });
   return Promise.all(uploads).then(() => {});
 }
@@ -244,7 +277,7 @@ export function editAltText(editor: Tiptap): void {
 }
 
 /** The plugin that shows uploads' placeholders and starts uploads on paste and drop. */
-function uploadsPlugin(editor: Tiptap, options: ImageOptions): Plugin<DecorationSet> {
+function uploadsPlugin(options: ImageOptions): Plugin<DecorationSet> {
   const accept = options.accept ?? IMAGE_TYPES;
   return new Plugin<DecorationSet>({
     key: uploadsKey,
@@ -255,13 +288,25 @@ function uploadsPlugin(editor: Tiptap, options: ImageOptions): Plugin<Decoration
         const metas = tr.getMeta(uploadsKey) as UploadMeta[] | undefined;
         for (const meta of metas ?? []) {
           if ("add" in meta) {
-            const { id, pos, element } = meta.add;
+            const { id, pos, element, order } = meta.add;
+            // After what's put in at its place (side > 0): an image put in at
+            // the place of the first keeps the others after it. Shown in order.
             const widget = Decoration.widget(
               Math.min(pos, tr.doc.content.size),
               element ?? ((view) => view.dom.ownerDocument.createElement("span")),
-              { id, side: -1 },
+              { id, side: 1 + order },
             );
             next = next.add(tr.doc, [widget]);
+          } else if ("replace" in meta) {
+            const { id, from, to } = meta.replace;
+            const size = tr.doc.content.size;
+            const range = Decoration.inline(
+              Math.min(from, size),
+              Math.min(to, size),
+              { class: "rich-text-editor__image-replaced" },
+              { id },
+            );
+            next = next.add(tr.doc, [range]);
           } else {
             next = next.remove(next.find(undefined, undefined, (spec) => spec.id === meta.remove));
           }
@@ -278,9 +323,9 @@ function uploadsPlugin(editor: Tiptap, options: ImageOptions): Plugin<Decoration
         const files = imageFiles(data.files, accept);
         if (!files.length) return false;
         event.preventDefault();
-        const tr = view.state.tr.deleteSelection();
-        view.dispatch(tr);
-        void uploadImages(view, files, view.state.selection.from, options);
+        // The selected text stays until an image replaces it (and when none does).
+        const { from, to } = view.state.selection;
+        void uploadImages(view, files, { from, to }, options);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
@@ -292,8 +337,16 @@ function uploadsPlugin(editor: Tiptap, options: ImageOptions): Plugin<Decoration
         void uploadImages(view, files, at?.pos ?? view.state.selection.from, options);
         return true;
       },
+    },
+  });
+}
+
+/** Enter on a selected image edits its alt text (instead of replacing it); with or without uploads. */
+function altTextPlugin(editor: Tiptap): Plugin {
+  return new Plugin({
+    key: new PluginKey("huumaImageAltText"),
+    props: {
       handleKeyDown: (_view, event) => {
-        // Enter on a selected image edits its alt text (instead of replacing it).
         const { selection } = editor.state;
         if (
           event.key !== "Enter" ||
@@ -383,7 +436,7 @@ function imageNode(options: ImageOptions) {
     },
 
     addProseMirrorPlugins() {
-      return options.upload ? [uploadsPlugin(this.editor, options)] : [];
+      return [altTextPlugin(this.editor), ...(options.upload ? [uploadsPlugin(options)] : [])];
     },
   });
 }
