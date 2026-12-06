@@ -160,7 +160,8 @@ export function uploadImages(
   at: number | { from: number; to: number },
   options: ImageOptions,
 ): Promise<void> {
-  const pos = typeof at === "number" ? at : at.from;
+  // After the text they replace: replacing it then keeps them (after the first image).
+  const pos = typeof at === "number" ? at : at.to;
   const upload = options.upload;
   const onError = options.onError ?? ((error: Error) => console.error(error));
   if (!upload) return Promise.resolve();

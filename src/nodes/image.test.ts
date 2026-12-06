@@ -267,6 +267,21 @@ test("an image pasted over text replaces it once it's there; a failed one leaves
   await vi.waitFor(() => expect(editor.getMarkdown()).toBe("Hello ![](/files/7)"));
   expect(editor.view.dom.querySelector(".rich-text-editor__image-replaced")).toBeNull();
 
+  // Several over it: the first replaces it, the others follow, in order.
+  let call = 0;
+  const several = editorWith({ upload: async () => ({ src: `/files/${++call}` }) });
+  several.commands.setTextSelection({ from: 7, to: 12 });
+  await uploadImages(
+    several.view,
+    [png("a.png"), png("b.png"), png("c.png")],
+    { from: 7, to: 12 },
+    {
+      upload: async () => ({ src: `/files/${++call}` }),
+      allowSrc,
+    },
+  );
+  expect(several.getMarkdown()).toBe("Hello ![](/files/1)![](/files/2)![](/files/3)");
+
   const onError = vi.fn();
   const failing = editorWith({ upload: () => Promise.reject(new Error("Network down")), onError });
   pasteOver(failing);
