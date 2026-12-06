@@ -104,7 +104,10 @@ const pages: TriggerMenu = {
 ```
 
 Extensions of an app's own add blocks to the slash menu with `blocks:
-MenuItem[]`, and their toolbar button to the bubble with `bubble: true`.
+MenuItem[]`, their toolbar button to the bubble with `bubble: true`, and a
+toolbar for the node the cursor is in with `contextToolbar: { label, target,
+element }` (`target(editor)` returns where that node starts, or null), as the
+table does.
 
 ### Read-only
 
@@ -272,7 +275,11 @@ with `--rich-text-editor-border: none`.
   `TaskListExtensions` for task lists (`- [x] done`)
 - `@huuma/tiptap/nodes/code-block` — Fenced code blocks
 - `@huuma/tiptap/nodes/blockquote` — Blockquotes
-- `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header
+- `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header.
+  While the cursor is in a table, a toolbar under it has a Row and a Column
+  menu (insert above/below or left/right, move, delete) and deletes the table.
+  A first row of header cells stays first, as Markdown tables need it. Also
+  exports `tableActions(state)`, `moveRow(by)` and `moveColumn(by)`
 - `@huuma/tiptap/nodes/horizontal-rule` — Dividers (`---`)
 - `@huuma/tiptap/nodes/image` — Images, uploaded by the app (`ImageExtension({ upload, allowSrc })`, see [Images](#images))
 
@@ -294,6 +301,12 @@ with `--rich-text-editor-border: none`.
   it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.10
+
+Nothing has to change: 0.11 adds a toolbar under the table the cursor is in
+(rows and columns: insert, move, delete) and `contextToolbar` for
+extensions' own.
 
 ## Upgrading from 0.9
 

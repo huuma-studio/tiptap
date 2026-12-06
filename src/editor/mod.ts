@@ -89,6 +89,21 @@ export interface EditorExtension<T extends Mark | Node | Extension> {
    * text), when the editor has a toolbar: the bubble a selected node gets.
    */
   nodeBubble?: (editorRef: Ref<Tiptap | null>) => JSX.Element;
+  /**
+   * A toolbar for the node the cursor is in, e.g. a table's rows and
+   * columns: shown under that node while the editor has the focus.
+   */
+  contextToolbar?: ContextToolbar;
+}
+
+/** A toolbar shown under the node the cursor is in (see {@linkcode EditorExtension}). */
+export interface ContextToolbar {
+  /** Its accessible name, e.g. "Table". */
+  label: string;
+  /** Where the node it's for starts, if the cursor is in one; null hides it. */
+  target: (editor: Tiptap) => number | null;
+  /** Its buttons. */
+  element: (editorRef: Ref<Tiptap | null>) => JSX.Element;
 }
 
 /** Numbers the editors' menus, for their ids. */
@@ -108,6 +123,7 @@ export class Editor {
   #bubbleElements: ((editorRef: Ref<Tiptap | null>) => JSX.Element)[] = [];
   #blocks: MenuItem[] = [];
   #nodeBubbles = new Map<string, (editorRef: Ref<Tiptap | null>) => JSX.Element>();
+  #contextToolbars: ContextToolbar[] = [];
   #format?: ContentFormat;
 
   /** Creates an editor instance from the given set of extensions. */
@@ -126,6 +142,7 @@ export class Editor {
       if (extension.nodeBubble) {
         this.#nodeBubbles.set(extension.extension.name, extension.nodeBubble);
       }
+      if (extension.contextToolbar) this.#contextToolbars.push(extension.contextToolbar);
     });
     // Without formats of selected text, the bubble has all the buttons.
     if (!this.#bubbleElements.length) this.#bubbleElements = this.#toolbarElements;
@@ -371,7 +388,12 @@ export class Editor {
       }
       // What floats over the text is placed from where the text is: placed
       // again when the editor's size changes (text wraps differently).
-      const floats = toolbar === "bubble" || slashMenu || triggerMenus.length > 0 || inserter;
+      const floats =
+        toolbar === "bubble" ||
+        slashMenu ||
+        triggerMenus.length > 0 ||
+        inserter ||
+        this.#contextToolbars.length > 0;
       const resized =
         floats && wrapperRef.get && typeof ResizeObserver === "function"
           ? new ResizeObserver(() => updateRevision())
@@ -523,6 +545,20 @@ export class Editor {
         ? place($from.pos)
         : null;
 
+    // The toolbar of the node the cursor is in (e.g. a table), under it.
+    let context: { toolbar: ContextToolbar; top: number; left: number } | null = null;
+    if (tiptap?.isFocused && tiptap.isEditable && wrapper && !tiptap.isDestroyed) {
+      for (const toolbar of this.#contextToolbars) {
+        const pos = toolbar.target(tiptap);
+        const node = pos === null ? null : tiptap.view.nodeDOM(pos);
+        if (!(node instanceof globalThis.HTMLElement)) continue;
+        const at = node.getBoundingClientRect();
+        const box = wrapper.getBoundingClientRect();
+        context = { toolbar, top: at.bottom - box.top + 6, left: at.left - box.left };
+        break;
+      }
+    }
+
     return jsx("div", {
       bind: wrapperRef,
       class: [
@@ -554,6 +590,15 @@ export class Editor {
               children: nodeAt
                 ? [nodeBubble!(editorRef)]
                 : this.#bubbleElements.map((element) => element(editorRef)),
+            }),
+          }),
+        context &&
+          jsx("div", {
+            class: "rich-text-editor__context",
+            style: `top: ${context.top}px; left: ${context.left}px`,
+            children: jsx(ToolBar, {
+              label: context.toolbar.label,
+              children: [context.toolbar.element(editorRef)],
             }),
           }),
         match &&
