@@ -17,12 +17,14 @@
  */
 
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
+import Paragraph from "@tiptap/extension-paragraph";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import {
   type AnyExtension,
   type Editor,
   Extension,
+  getExtensionField,
   type JSONContent,
   type Mark,
   type Node,
@@ -174,10 +176,34 @@ const NamedReferences = Extension.create({
   parseMarkdown: (token) => ({ type: "text", text: token.text ?? "" }),
 });
 
+/**
+ * A paragraph that's only an image stays a paragraph. Tiptap's paragraph
+ * hands such an image to the document itself (for its block image node),
+ * where it doesn't fit: here an image is inline (`@huuma/tiptap/nodes/image`)
+ * or a link to it (`@huuma/tiptap/marks/link`), so it needs a paragraph.
+ */
+const ImageParagraphs = Extension.create({
+  name: "markdownImageParagraphs",
+  // Before Tiptap's paragraph (1000), which gets every other paragraph.
+  priority: 1001,
+  markdownTokenName: "paragraph",
+  parseMarkdown: (token, helpers) => {
+    const tokens = token.tokens ?? [];
+    if (tokens.length !== 1 || tokens[0]?.type !== "image") return [];
+    return helpers.createNode("paragraph", undefined, helpers.parseInline(tokens));
+  },
+  // Paragraphs are written by the first extension for their token: as Tiptap's paragraph does.
+  renderMarkdown: (node, helpers, context) =>
+    getExtensionField<NonNullable<typeof Paragraph.config.renderMarkdown>>(
+      Paragraph,
+      "renderMarkdown",
+    )(node, helpers, context),
+});
+
 /** Markdown extension that also parses pasted plain text as Markdown. */
 const MarkdownWithPaste: typeof Markdown = Markdown.extend({
   addExtensions() {
-    return [...(this.parent?.() ?? []), NamedReferences];
+    return [...(this.parent?.() ?? []), NamedReferences, ImageParagraphs];
   },
   addProseMirrorPlugins() {
     return [createMarkdownPastePlugin(this.editor)];

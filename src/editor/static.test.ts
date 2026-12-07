@@ -93,6 +93,12 @@ test("read-only escapes text and drops what the schema doesn't know", () => {
   expect(html).toContain("&amp;");
 });
 
+test("read-only keeps an image alone on its line in its paragraph, as a link", () => {
+  expect(render("![A chart](https://example.com/c.png)\n\nNext")).toBe(
+    '<div class="rich-text-content"><p><a target="_blank" rel="noopener noreferrer" href="https://example.com/c.png">Image: A chart</a></p><p>Next</p></div>',
+  );
+});
+
 test("read-only renders a link it doesn't allow as its text", () => {
   const html = render("[bad](javascript:alert(1)) and [fine](https://example.com)");
   expect(html).toContain("<span>bad</span>");

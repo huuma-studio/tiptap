@@ -1,6 +1,6 @@
 {
   "name": "@huuma/tiptap",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Rich text editor built on Tiptap for @huuma/ui applications",
   "license": "MIT",
   "exports": {
@@ -17,6 +17,7 @@
     "./nodes/table": "./src/nodes/table.ts",
     "./nodes/heading": "./src/nodes/heading.ts",
     "./nodes/horizontal-rule": "./src/nodes/horizontal-rule.ts",
+    "./nodes/image": "./src/nodes/image.ts",
     "./nodes/text": "./src/nodes/text.ts",
     "./markdown": "./src/markdown/mod.ts",
     "./pattern-link": "./src/pattern-link.ts",
