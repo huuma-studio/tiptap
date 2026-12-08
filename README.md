@@ -304,6 +304,11 @@ with `--rich-text-editor-border: none`.
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
 
+## Upgrading from 0.11.0
+
+Nothing has to change: 0.11.1 puts a task's text beside its checkbox in the
+editor too (it was on the line under it).
+
 ## Upgrading from 0.10
 
 Nothing has to change: 0.11 adds a toolbar under the table the cursor is in

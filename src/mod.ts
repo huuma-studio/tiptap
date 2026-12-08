@@ -428,7 +428,9 @@ const styles = css`
       }
     }
 
-    li[data-type="taskItem"] {
+    /* Each task: its checkbox, then its text beside it. Any item of a task
+       list: in the editor, Tiptap's task items have no data-type. */
+    ul[data-type="taskList"] > li {
       display: flex;
       align-items: flex-start;
       gap: 0.5rem;
@@ -448,7 +450,7 @@ const styles = css`
       }
     }
 
-    li[data-checked="true"] > div {
+    ul[data-type="taskList"] > li[data-checked="true"] > div {
       color: var(--color-primary-700, rgb(0 0 0 / 0.6));
     }
 
