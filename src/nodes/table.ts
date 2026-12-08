@@ -133,6 +133,13 @@ const command = (run: Command) => (editor: Tiptap) => {
  * The table's toolbar, under it while the cursor is in it: a Row and a
  * Column menu (insert, move, delete) and deleting the table.
  */
+/** The enabled items of the open menu in `within`. */
+function menuItems(within: Element | null): HTMLElement[] {
+  return Array.from(
+    within?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
+  );
+}
+
 function TableBar(props: { editor: Ref<Tiptap | null> }): JSX.Element {
   // Which menu is open, and where the cursor was: it closes when the cursor moves.
   const open = $signal<{ menu: "row" | "column"; at: number } | null>(null);
@@ -190,7 +197,15 @@ function TableBar(props: { editor: Ref<Tiptap | null> }): JSX.Element {
       "aria-haspopup": "menu",
       "aria-expanded": shown === menu ? "true" : "false",
       "on-mousedown": (event: MouseEvent) => event.preventDefault(),
-      "on-click": () => open.set(shown === menu ? null : { menu, at }),
+      "on-click": (event: MouseEvent) => {
+        const opening = shown !== menu;
+        open.set(opening ? { menu, at } : null);
+        // Opened from the keyboard (no pointer): to its first item.
+        const bar = (event.currentTarget as Element).closest(".rich-text-editor__context");
+        if (opening && event.detail === 0) {
+          globalThis.requestAnimationFrame(() => menuItems(bar)[0]?.focus());
+        }
+      },
       children: [label, jsx(ChevronDownIcon, { size: 14 })],
     });
 
@@ -210,6 +225,25 @@ function TableBar(props: { editor: Ref<Tiptap | null> }): JSX.Element {
           role: "menu",
           "aria-label": shown === "row" ? "Row" : "Column",
           "on-mousedown": (event: MouseEvent) => event.preventDefault(),
+          "on-keydown": (event: KeyboardEvent) => {
+            const menu = event.currentTarget as Element;
+            if (event.key === "Escape") {
+              // Closed, back to the button that opened it (not to the text).
+              event.preventDefault();
+              event.stopPropagation();
+              menu.parentElement
+                ?.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')
+                ?.focus();
+              open.set(null);
+              return;
+            }
+            const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+            if (!by) return;
+            event.preventDefault();
+            const items = menuItems(menu);
+            const index = items.indexOf(globalThis.document.activeElement as HTMLElement);
+            items[(index + by + items.length) % items.length]?.focus();
+          },
           children: menus[shown].map((item) =>
             jsx(
               "button",

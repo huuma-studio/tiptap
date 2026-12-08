@@ -107,7 +107,8 @@ Extensions of an app's own add blocks to the slash menu with `blocks:
 MenuItem[]`, their toolbar button to the bubble with `bubble: true`, and a
 toolbar for the node the cursor is in with `contextToolbar: { label, target,
 element }` (`target(editor)` returns where that node starts, or null), as the
-table does.
+table does. Alt+F10 in the text moves to that toolbar and Escape goes back;
+`toolbar={false}` hides it, as it does every toolbar.
 
 ### Read-only
 
@@ -278,7 +279,8 @@ with `--rich-text-editor-border: none`.
 - `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header.
   While the cursor is in a table, a toolbar under it has a Row and a Column
   menu (insert above/below or left/right, move, delete) and deletes the table.
-  A first row of header cells stays first, as Markdown tables need it. Also
+  From the keyboard: Alt+F10 to the toolbar, Enter opens a menu, the arrows
+  move in it, Escape goes back. A first row of header cells stays first, as Markdown tables need it. Also
   exports `tableActions(state)`, `moveRow(by)` and `moveColumn(by)`
 - `@huuma/tiptap/nodes/horizontal-rule` — Dividers (`---`)
 - `@huuma/tiptap/nodes/image` — Images, uploaded by the app (`ImageExtension({ upload, allowSrc })`, see [Images](#images))

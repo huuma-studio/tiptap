@@ -91,7 +91,9 @@ export interface EditorExtension<T extends Mark | Node | Extension> {
   nodeBubble?: (editorRef: Ref<Tiptap | null>) => JSX.Element;
   /**
    * A toolbar for the node the cursor is in, e.g. a table's rows and
-   * columns: shown under that node while the editor has the focus.
+   * columns: shown under that node while the editor (or the toolbar) has
+   * the focus, unless `toolbar={false}`. Alt+F10 in the text moves to it,
+   * Escape back.
    */
   contextToolbar?: ContextToolbar;
 }
@@ -305,6 +307,9 @@ export class Editor {
     const activeRef = $ref<{ key: string; index: number }>({ key: "", index: 0 });
     const dismissedRef = $ref<string | null>(null);
     const keysRef = $ref<(event: KeyboardEvent) => boolean>(() => false);
+    // Whether the focus is in the toolbar under a node (reached with Alt+F10):
+    // it stays while the focus is there, though the text no longer has it.
+    const inContextRef = $ref(false);
 
     function updateRevision() {
       revision$.set(revision$.get() + 1);
@@ -409,6 +414,15 @@ export class Editor {
     const staysInside = (event: FocusEvent) =>
       event.relatedTarget instanceof globalThis.Node &&
       !!wrapperRef.get?.contains(event.relatedTarget);
+    /** Whether `target` is in the toolbar under a node (or one of its menus). */
+    const inContext = (target: EventTarget | null) =>
+      target instanceof globalThis.Element && !!target.closest(".rich-text-editor__context");
+    /** Sets whether the focus is in that toolbar, rendering again on a change. */
+    const contextFocus = (inside: boolean) => {
+      if (inContextRef.get === inside) return;
+      inContextRef.set = inside;
+      updateRevision();
+    };
 
     const toolbarElements =
       toolbar === true
@@ -547,7 +561,14 @@ export class Editor {
 
     // The toolbar of the node the cursor is in (e.g. a table), under it.
     let context: { toolbar: ContextToolbar; top: number; left: number } | null = null;
-    if (tiptap?.isFocused && tiptap.isEditable && wrapper && !tiptap.isDestroyed) {
+    if (
+      toolbar !== false &&
+      tiptap &&
+      (tiptap.isFocused || inContextRef.get) &&
+      tiptap.isEditable &&
+      wrapper &&
+      !tiptap.isDestroyed
+    ) {
       for (const toolbar of this.#contextToolbars) {
         const pos = toolbar.target(tiptap);
         const node = pos === null ? null : tiptap.view.nodeDOM(pos);
@@ -570,12 +591,24 @@ export class Editor {
         .filter(Boolean)
         .join(" "),
       "on-focusin": (event: FocusEvent) => {
+        contextFocus(inContext(event.target));
         const { focus } = handlersRef.get;
         if (focus && editorRef.get && !staysInside(event)) focus(editorRef.get, event);
       },
       "on-focusout": (event: FocusEvent) => {
+        if (!inContext(event.relatedTarget)) contextFocus(false);
         const { blur } = handlersRef.get;
         if (blur && editorRef.get && !staysInside(event)) blur(editorRef.get, event);
+      },
+      // Alt+F10 in the text: to the toolbar under the node the cursor is in.
+      "on-keydown": (event: KeyboardEvent) => {
+        if (!event.altKey || event.key !== "F10" || inContext(event.target)) return;
+        const first = wrapperRef.get?.querySelector<HTMLElement>(
+          ".rich-text-editor__context button:not([disabled])",
+        );
+        if (!first) return;
+        event.preventDefault();
+        first.focus();
       },
       children: [
         !!toolbarElements?.length &&
@@ -596,6 +629,12 @@ export class Editor {
           jsx("div", {
             class: "rich-text-editor__context",
             style: `top: ${context.top}px; left: ${context.left}px`,
+            // Escape: back to the text, where the cursor was.
+            "on-keydown": (event: KeyboardEvent) => {
+              if (event.key !== "Escape" || !tiptap) return;
+              event.preventDefault();
+              tiptap.commands.focus();
+            },
             children: jsx(ToolBar, {
               label: context.toolbar.label,
               children: [context.toolbar.element(editorRef)],
