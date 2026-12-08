@@ -104,10 +104,14 @@ export const MIN_IMAGE_WIDTH = 48;
 /** An image's width at the end of its `src` in Markdown: `#width=480`. */
 const WIDTH_FRAGMENT = /#width=(\d{1,5})$/;
 
-/** The `src` of an image from Markdown and its width, from its fragment (`#width=480`); null without one. */
+/**
+ * The `src` of an image from Markdown and its width, from its fragment
+ * (`#width=480`); null without one. Only a fragment that's just the width:
+ * one of the `src`'s own (`#view#width=480`) stays as it is.
+ */
 export function srcAndWidth(href: string): { src: string; width: number | null } {
   const match = WIDTH_FRAGMENT.exec(href);
-  const width = match ? Number(match[1]) : 0;
+  const width = match && href.indexOf("#") === match.index ? Number(match[1]) : 0;
   return width > 0 ? { src: href.slice(0, match!.index), width } : { src: href, width: null };
 }
 
@@ -130,7 +134,7 @@ export function imageMarkdown(attrs: {
 }
 
 /** Where the selected image is, if one is and it's shown as an image: what the resize handle is for. */
-function selectedImage(editor: Tiptap): number | null {
+export function selectedImage(editor: Tiptap): number | null {
   const { selection } = editor.state;
   if (!(selection instanceof NodeSelection) || selection.node.type.name !== "image") return null;
   const dom = editor.view.nodeDOM(selection.from);
@@ -145,27 +149,105 @@ function setWidth(editor: Tiptap, width: number | null): void {
 }
 
 /**
+ * The widest the image at `pos` may be: as wide as the text block it's in
+ * (its paragraph, e.g. in a table's cell), not what's around it on its line
+ * (a link it's in is only as wide as it).
+ */
+export function widestImage(editor: Tiptap, pos: number): number {
+  const $pos = editor.state.doc.resolve(pos);
+  const block = $pos.depth > 0 ? editor.view.nodeDOM($pos.before($pos.depth)) : null;
+  if (!(block instanceof globalThis.Element)) return MIN_IMAGE_WIDTH;
+  const style = globalThis.getComputedStyle(block);
+  const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return Math.max(MIN_IMAGE_WIDTH, Math.floor(block.getBoundingClientRect().width - padding));
+}
+
+/**
+ * The selected image's width after `key` on its handle, from `width`: the
+ * arrows by steps (with Shift, larger ones), Home and End to the narrowest
+ * and the widest. Null for other keys.
+ */
+export function widthForKey(
+  key: string,
+  shift: boolean,
+  width: number,
+  widest: number,
+): number | null {
+  const step = Math.max(16, Math.round(widest / 20)) * (shift ? 4 : 1);
+  const next =
+    key === "ArrowLeft" || key === "ArrowDown"
+      ? width - step
+      : key === "ArrowRight" || key === "ArrowUp"
+        ? width + step
+        : key === "Home"
+          ? MIN_IMAGE_WIDTH
+          : key === "End"
+            ? widest
+            : null;
+  return next === null ? null : Math.round(Math.min(Math.max(next, MIN_IMAGE_WIDTH), widest));
+}
+
+/**
+ * Resizes the selected image by its handle, from `start` (where the
+ * pointer went down on it) until that pointer lets go: the image is shown
+ * at its width as it goes (`preview` hears of it, null at the end), and
+ * the node changes once, when it's let go, keeping it selected. Cancelled
+ * (`pointercancel`), nothing changes. Other pointers (a second finger)
+ * don't count.
+ */
+export function resizeImage(
+  editor: Tiptap,
+  start: { pointerId: number; clientX: number },
+  preview?: (width: number | null) => void,
+): void {
+  const pos = selectedImage(editor);
+  const image = pos === null ? null : editor.view.nodeDOM(pos);
+  if (pos === null || !(image instanceof globalThis.HTMLElement)) return;
+  const widest = widestImage(editor, pos);
+  const from = image.getBoundingClientRect().width;
+  const document = globalThis.document;
+  let width: number | null = null;
+  const move = (moved: PointerEvent) => {
+    if (moved.pointerId !== start.pointerId) return;
+    width = Math.round(
+      Math.min(Math.max(from + moved.clientX - start.clientX, MIN_IMAGE_WIDTH), widest),
+    );
+    // Shown as it goes: an image's own element, which the editor doesn't read back.
+    image.style.width = `${width}px`;
+    preview?.(width);
+  };
+  const end = (ended: PointerEvent) => {
+    if (ended.pointerId !== start.pointerId) return;
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", end);
+    document.removeEventListener("pointercancel", end);
+    preview?.(null);
+    if (ended.type !== "pointercancel" && width !== null && width !== Math.round(from)) {
+      setWidth(editor, width);
+    }
+    image.style.width = "";
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+}
+
+/**
  * The handle on the selected image's right edge: dragged, it resizes the
- * image (shown as it goes, saved when it's let go); the arrow keys resize
- * it by steps (Shift: larger ones), Home and End to the narrowest and the
- * widest; a double click gives it its own size back. No wider than its line.
+ * image (resizeImage); the arrow keys resize it by steps (widthForKey); a
+ * double click gives it its own size back. No wider than its text block.
  */
 function ImageResize(props: { editor: Ref<Tiptap | null>; node: HTMLElement }): JSX.Element {
   /** The width while it's dragged. */
   const dragging = $signal<number | null>(null);
   const editor = props.editor.get;
-  if (!editor || selectedImage(editor) === null) return jsx(Fragment, {});
-  const image = props.node;
-  const box = image.getBoundingClientRect();
+  const pos = editor && selectedImage(editor);
+  if (!editor || pos === null || pos === undefined) return jsx(Fragment, {});
+  const box = props.node.getBoundingClientRect();
   if (!box.width) return jsx(Fragment, {});
-  const widest = Math.max(
-    MIN_IMAGE_WIDTH,
-    Math.floor(image.parentElement?.getBoundingClientRect().width ?? box.width),
-  );
-  const fit = (width: number) => Math.round(Math.min(Math.max(width, MIN_IMAGE_WIDTH), widest));
+  const widest = widestImage(editor, pos);
   const width = dragging.get() ?? box.width;
   const height = width * (box.height / box.width);
-  const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return jsx("div", {
     class: "rich-text-editor__image-resize",
@@ -179,48 +261,16 @@ function ImageResize(props: { editor: Ref<Tiptap | null>; node: HTMLElement }): 
     "aria-valuetext": `${Math.round(width)} pixels`,
     title: "Drag to resize; double-click for its own size",
     style: `top: ${height / 2}px; left: ${width}px`,
-    "on-mousedown": keepFocus,
+    "on-mousedown": (event: MouseEvent) => event.preventDefault(),
     "on-pointerdown": (event: PointerEvent) => {
-      if (event.button !== 0) return;
-      const start = { x: event.clientX, width: image.getBoundingClientRect().width };
-      const document = globalThis.document;
-      const move = (moved: PointerEvent) => {
-        const next = fit(start.width + moved.clientX - start.x);
-        // Shown as it goes; the node changes once, when it's let go.
-        image.style.width = `${next}px`;
-        dragging.set(next);
-      };
-      const end = (ended: PointerEvent) => {
-        document.removeEventListener("pointermove", move);
-        document.removeEventListener("pointerup", end);
-        document.removeEventListener("pointercancel", end);
-        const next = dragging.get();
-        dragging.set(null);
-        if (ended.type !== "pointercancel" && next !== null && next !== Math.round(start.width)) {
-          setWidth(editor, next);
-        }
-        image.style.width = "";
-      };
-      document.addEventListener("pointermove", move);
-      document.addEventListener("pointerup", end);
-      document.addEventListener("pointercancel", end);
+      if (event.button === 0) resizeImage(editor, event, (next) => dragging.set(next));
     },
     "on-dblclick": () => setWidth(editor, null),
     "on-keydown": (event: KeyboardEvent) => {
-      const step = Math.max(16, Math.round(widest / 20)) * (event.shiftKey ? 4 : 1);
-      const next =
-        event.key === "ArrowLeft" || event.key === "ArrowDown"
-          ? width - step
-          : event.key === "ArrowRight" || event.key === "ArrowUp"
-            ? width + step
-            : event.key === "Home"
-              ? MIN_IMAGE_WIDTH
-              : event.key === "End"
-                ? widest
-                : null;
+      const next = widthForKey(event.key, event.shiftKey, width, widest);
       if (next === null) return;
       event.preventDefault();
-      setWidth(editor, fit(next));
+      setWidth(editor, next);
     },
   });
 }
