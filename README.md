@@ -232,6 +232,14 @@ const ImagesExtension = ImageExtension({
 - **Alt text.** A selected image (click it, or reach it with the arrow keys)
   gets a bubble with its alt text; the button, or Enter, asks for it. The
   rendered `<img>` always has an `alt`.
+- **Width.** A selected image has a handle on its right edge: drag it to
+  resize the image (no narrower than 48 pixels, no wider than its line), or
+  reach it with Alt+F10 and use the arrow keys (Shift: larger steps; Home and
+  End: narrowest and widest); a double click gives the image its own size
+  back. The width is kept in Markdown as the fragment of the image's `src`,
+  `![alt](/images/1#width=480)`, which other Markdown ignores and browsers
+  don't send when loading it; `allowSrc` and `upload` see the `src` without
+  it. Read-only, it's the `<img>`'s `width`.
 
 The extension's `nodeBubble` is what makes the bubble: an extension of an
 app's own can give its selected nodes buttons the same way.
@@ -311,6 +319,13 @@ with `--rich-text-editor-border: none`.
   it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.12
+
+Nothing has to change: 0.13 adds resizing images (see Width under
+[Images](#images)), kept in Markdown as `#width=480` at the end of their
+`src`. `allowSrc` still sees the `src` without it. Several `contextOverlay`s
+now show at once when the cursor is in their nodes (an image in a table).
 
 ## Upgrading from 0.11
 

@@ -600,14 +600,15 @@ export class Editor {
     // The toolbar of the node the cursor is in (e.g. a table), under it,
     // and the controls over it.
     let context: { toolbar: ContextToolbar; top: number; left: number } | null = null;
-    let overlay: {
+    // Each for a node the cursor is in, e.g. an image's in a table's.
+    const overlays: {
       overlay: ContextOverlay;
       node: HTMLElement;
       top: number;
       left: number;
       width: number;
       height: number;
-    } | null = null;
+    }[] = [];
     if (
       toolbar !== false &&
       tiptap &&
@@ -634,15 +635,14 @@ export class Editor {
         const node = nodeOf(each.target);
         if (!node) continue;
         const at = node.getBoundingClientRect();
-        overlay = {
+        overlays.push({
           overlay: each,
           node,
           top: at.top - box.top,
           left: at.left - box.left,
           width: at.width,
           height: at.height,
-        };
-        break;
+        });
       }
     }
 
@@ -670,7 +670,7 @@ export class Editor {
       "on-keydown": (event: KeyboardEvent) => {
         if (!event.altKey || event.key !== "F10" || inContext(event.target)) return;
         const first = wrapperRef.get?.querySelector<HTMLElement>(
-          ":is(.rich-text-editor__context, .rich-text-editor__overlay) button:not([disabled])",
+          ":is(.rich-text-editor__context, .rich-text-editor__overlay) :is(button:not([disabled]), [tabindex='0'])",
         );
         if (!first) return;
         event.preventDefault();
@@ -706,20 +706,26 @@ export class Editor {
               children: [context.toolbar.element(editorRef)],
             }),
           }),
-        overlay &&
-          jsx("div", {
-            class: "rich-text-editor__overlay",
-            role: "group",
-            "aria-label": overlay.overlay.label,
-            style: `top: ${overlay.top}px; left: ${overlay.left}px; width: ${overlay.width}px; height: ${overlay.height}px`,
-            // Escape: back to the text, where the cursor was.
-            "on-keydown": (event: KeyboardEvent) => {
-              if (event.key !== "Escape" || !tiptap) return;
-              event.preventDefault();
-              tiptap.commands.focus();
-            },
-            children: overlay.overlay.element(editorRef, overlay.node),
-          }),
+        ...this.#contextOverlays.map((each) => {
+          // One place each, shown or not, so they keep what's theirs (e.g. an open menu).
+          const overlay = overlays.find((shown) => shown.overlay === each);
+          return (
+            overlay &&
+            jsx("div", {
+              class: "rich-text-editor__overlay",
+              role: "group",
+              "aria-label": overlay.overlay.label,
+              style: `top: ${overlay.top}px; left: ${overlay.left}px; width: ${overlay.width}px; height: ${overlay.height}px`,
+              // Escape: back to the text, where the cursor was.
+              "on-keydown": (event: KeyboardEvent) => {
+                if (event.key !== "Escape" || !tiptap) return;
+                event.preventDefault();
+                tiptap.commands.focus();
+              },
+              children: overlay.overlay.element(editorRef, overlay.node),
+            })
+          );
+        }),
         match &&
           menuAt &&
           jsx(Menu, {
