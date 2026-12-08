@@ -601,6 +601,37 @@ const styles = css`
     }
   }
 
+  /* The handle on a selected image's right edge, resizing it. */
+  .rich-text-editor__image-resize {
+    position: absolute;
+    width: 0.5rem;
+    height: 2.5rem;
+    margin-left: 0.375rem;
+    border-radius: 9999px;
+    background-color: var(--color-primary-500, rgb(0 0 0 / 0.5));
+    box-shadow: 0 0 0 2px var(--rich-text-editor-popover-bg-color, white);
+    transform: translate(-50%, -50%);
+    cursor: ew-resize;
+    /* Dragged by touch too, not scrolling the page. */
+    touch-action: none;
+
+    /* Easier to hit than to see. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -0.5rem;
+    }
+
+    &:hover {
+      background-color: var(--color-primary-600, rgb(0 0 0 / 0.7));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary-400, rgb(0 0 0 / 0.4));
+      outline-offset: 2px;
+    }
+  }
+
   /* A selected image, and one being dragged. */
   .tiptap img.ProseMirror-selectednode {
     outline: 3px solid var(--color-primary-300, rgb(0 0 0 / 0.3));

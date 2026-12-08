@@ -35,17 +35,64 @@ test("Markdown images round-trip, with alt text and titles", () => {
   ].join("\n");
   const json = markdownToJSON(source, extensions);
   expect(json.content?.[0]?.content).toEqual([
-    { type: "image", attrs: { src: "/files/1", alt: "A chart", title: null } },
+    { type: "image", attrs: { src: "/files/1", alt: "A chart", title: null, width: null } },
   ]);
   expect(json.content?.[1]?.content?.[1]).toEqual({
     type: "image",
-    attrs: { src: "/files/2", alt: "", title: "Its title" },
+    attrs: { src: "/files/2", alt: "", title: "Its title", width: null },
   });
   expect(json.content?.[2]?.content?.[0]?.attrs).toMatchObject({
     src: "/files/a b(1).png",
     alt: "Brackets [here]",
   });
   expect(jsonToMarkdown(json, extensions)).toEqual(source);
+});
+
+test("an image's width is the fragment of its src in Markdown, its width read-only", () => {
+  const source = [
+    "![A chart](/files/1?v=2#width=480)",
+    "",
+    '![Spaced](</files/a b.png#width=200> "Title")',
+  ].join("\n");
+  const json = markdownToJSON(source, extensions);
+  expect(json.content?.[0]?.content?.[0]?.attrs).toEqual({
+    src: "/files/1?v=2",
+    alt: "A chart",
+    title: null,
+    width: 480,
+  });
+  expect(json.content?.[1]?.content?.[0]?.attrs).toMatchObject({
+    src: "/files/a b.png",
+    width: 200,
+  });
+  expect(jsonToMarkdown(json, extensions)).toEqual(source);
+  // allowSrc sees the src without it; read-only, it's the image's width.
+  expect(render(source)).toContain('<img src="/files/1?v=2" alt="A chart" width="480"');
+});
+
+test("a src with a fragment of its own keeps it, and the image no width", () => {
+  const json = markdownToJSON("![](/files/1#page=2)", extensions);
+  expect(json.content?.[0]?.content?.[0]?.attrs).toMatchObject({
+    src: "/files/1#page=2",
+    width: null,
+  });
+  const wide = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "image", attrs: { src: "/files/1#page=2", alt: "", width: 300 } }],
+      },
+    ],
+  };
+  expect(jsonToMarkdown(wide, extensions)).toEqual("![](/files/1#page=2)");
+});
+
+test("pasted HTML keeps an image's width", () => {
+  const editor = new Tiptap({ extensions: extensions.map((each) => each.extension) });
+  editor.commands.setContent('<p><img src="/files/1" width="320"></p>');
+  expect(editor.state.doc.firstChild?.firstChild?.attrs).toMatchObject({ width: 320 });
+  editor.destroy();
 });
 
 test("images it doesn't allow keep their Markdown, and render as links, loading nothing", () => {

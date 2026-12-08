@@ -25,7 +25,10 @@
  * ```
  *
  * A selected image (a click, or the arrow keys) has a bubble with its alt
- * text; Enter edits it too.
+ * text; Enter edits it too. A handle on its right edge resizes it (drag,
+ * or the arrow keys; a double click gives it its own size back). Its width
+ * goes in Markdown as the fragment of its `src`, `![alt](/files/1#width=480)`,
+ * which other Markdown ignores and isn't sent when it's loaded.
  *
  * @module
  */
@@ -35,7 +38,8 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Ref } from "@huuma/ui/ref";
-import { jsx } from "@huuma/ui/jsx-runtime";
+import { $signal } from "@huuma/ui/hooks/signal";
+import { Fragment, type JSX, jsx } from "@huuma/ui/jsx-runtime";
 import ImageIcon from "@huuma/icons/lucide/image";
 
 import type { EditorExtension, MenuItem } from "../editor/mod.ts";
@@ -94,14 +98,131 @@ function markdownSrc(src: string): string {
   return /[\s()<>]/.test(src) ? `<${src.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : src;
 }
 
-/** An image as Markdown: `![alt](src "title")`. */
+/** The narrowest an image is resized to, in pixels. */
+export const MIN_IMAGE_WIDTH = 48;
+
+/** An image's width at the end of its `src` in Markdown: `#width=480`. */
+const WIDTH_FRAGMENT = /#width=(\d{1,5})$/;
+
+/** The `src` of an image from Markdown and its width, from its fragment (`#width=480`); null without one. */
+export function srcAndWidth(href: string): { src: string; width: number | null } {
+  const match = WIDTH_FRAGMENT.exec(href);
+  const width = match ? Number(match[1]) : 0;
+  return width > 0 ? { src: href.slice(0, match!.index), width } : { src: href, width: null };
+}
+
+/**
+ * An image as Markdown: `![alt](src "title")`, its width as the fragment
+ * of `src` (`src#width=480`), unless `src` has a fragment of its own.
+ */
 export function imageMarkdown(attrs: {
   src: string;
   alt?: string | null;
   title?: string | null;
+  width?: number | null;
 }): string {
   const title = attrs.title ? ` "${attrs.title.replace(/["\\]/g, "\\$&")}"` : "";
-  return `![${markdownAlt(attrs.alt ?? "")}](${markdownSrc(attrs.src)}${title})`;
+  const src =
+    attrs.width && attrs.width > 0 && !attrs.src.includes("#")
+      ? `${attrs.src}#width=${Math.round(attrs.width)}`
+      : attrs.src;
+  return `![${markdownAlt(attrs.alt ?? "")}](${markdownSrc(src)}${title})`;
+}
+
+/** Where the selected image is, if one is and it's shown as an image: what the resize handle is for. */
+function selectedImage(editor: Tiptap): number | null {
+  const { selection } = editor.state;
+  if (!(selection instanceof NodeSelection) || selection.node.type.name !== "image") return null;
+  const dom = editor.view.nodeDOM(selection.from);
+  return dom instanceof globalThis.Element && dom.tagName === "IMG" ? selection.from : null;
+}
+
+/** Sets the selected image's width (null: its own), keeping it selected. */
+function setWidth(editor: Tiptap, width: number | null): void {
+  const pos = selectedImage(editor);
+  if (pos === null) return;
+  editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, "width", width));
+}
+
+/**
+ * The handle on the selected image's right edge: dragged, it resizes the
+ * image (shown as it goes, saved when it's let go); the arrow keys resize
+ * it by steps (Shift: larger ones), Home and End to the narrowest and the
+ * widest; a double click gives it its own size back. No wider than its line.
+ */
+function ImageResize(props: { editor: Ref<Tiptap | null>; node: HTMLElement }): JSX.Element {
+  /** The width while it's dragged. */
+  const dragging = $signal<number | null>(null);
+  const editor = props.editor.get;
+  if (!editor || selectedImage(editor) === null) return jsx(Fragment, {});
+  const image = props.node;
+  const box = image.getBoundingClientRect();
+  if (!box.width) return jsx(Fragment, {});
+  const widest = Math.max(
+    MIN_IMAGE_WIDTH,
+    Math.floor(image.parentElement?.getBoundingClientRect().width ?? box.width),
+  );
+  const fit = (width: number) => Math.round(Math.min(Math.max(width, MIN_IMAGE_WIDTH), widest));
+  const width = dragging.get() ?? box.width;
+  const height = width * (box.height / box.width);
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
+
+  return jsx("div", {
+    class: "rich-text-editor__image-resize",
+    role: "separator",
+    tabindex: 0,
+    "aria-orientation": "vertical",
+    "aria-label": "Image width",
+    "aria-valuemin": MIN_IMAGE_WIDTH,
+    "aria-valuemax": widest,
+    "aria-valuenow": Math.round(width),
+    "aria-valuetext": `${Math.round(width)} pixels`,
+    title: "Drag to resize; double-click for its own size",
+    style: `top: ${height / 2}px; left: ${width}px`,
+    "on-mousedown": keepFocus,
+    "on-pointerdown": (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const start = { x: event.clientX, width: image.getBoundingClientRect().width };
+      const document = globalThis.document;
+      const move = (moved: PointerEvent) => {
+        const next = fit(start.width + moved.clientX - start.x);
+        // Shown as it goes; the node changes once, when it's let go.
+        image.style.width = `${next}px`;
+        dragging.set(next);
+      };
+      const end = (ended: PointerEvent) => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", end);
+        document.removeEventListener("pointercancel", end);
+        const next = dragging.get();
+        dragging.set(null);
+        if (ended.type !== "pointercancel" && next !== null && next !== Math.round(start.width)) {
+          setWidth(editor, next);
+        }
+        image.style.width = "";
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", end);
+      document.addEventListener("pointercancel", end);
+    },
+    "on-dblclick": () => setWidth(editor, null),
+    "on-keydown": (event: KeyboardEvent) => {
+      const step = Math.max(16, Math.round(widest / 20)) * (event.shiftKey ? 4 : 1);
+      const next =
+        event.key === "ArrowLeft" || event.key === "ArrowDown"
+          ? width - step
+          : event.key === "ArrowRight" || event.key === "ArrowUp"
+            ? width + step
+            : event.key === "Home"
+              ? MIN_IMAGE_WIDTH
+              : event.key === "End"
+                ? widest
+                : null;
+      if (next === null) return;
+      event.preventDefault();
+      setWidth(editor, fit(next));
+    },
+  });
 }
 
 /** An upload under way: where its placeholder is (a widget decoration), and what it shows. */
@@ -388,6 +509,14 @@ function imageNode(options: ImageOptions) {
         src: { default: null },
         alt: { default: "", parseHTML: (element) => element.getAttribute("alt") ?? "" },
         title: { default: null },
+        // In pixels; null: its own (as wide as its line at most).
+        width: {
+          default: null,
+          parseHTML: (element) => {
+            const width = Number(element.getAttribute("width"));
+            return Number.isInteger(width) && width > 0 ? width : null;
+          },
+        },
       };
     },
 
@@ -404,7 +533,12 @@ function imageNode(options: ImageOptions) {
     },
 
     renderHTML({ node }) {
-      const { src, alt, title } = node.attrs as { src: string | null; alt: string; title: string };
+      const { src, alt, title, width } = node.attrs as {
+        src: string | null;
+        alt: string;
+        title: string;
+        width: number | null;
+      };
       if (!src || !allowSrc(src)) {
         // Not loaded: a link to it, as the link extension makes them, or its text.
         const text = `Image: ${alt || src || ""}`;
@@ -421,19 +555,24 @@ function imageNode(options: ImageOptions) {
             ]
           : ["span", { class: "rich-text-image--blocked" }, text];
       }
-      return ["img", { src, alt: alt ?? "", title, loading: "lazy", decoding: "async" }];
+      return ["img", { src, alt: alt ?? "", title, width, loading: "lazy", decoding: "async" }];
     },
 
     parseMarkdown: (token) => {
-      const src = typeof token.href === "string" ? token.href : "";
+      const { src, width } = srcAndWidth(typeof token.href === "string" ? token.href : "");
       if (!src) return [];
       const alt = typeof token.text === "string" ? token.text : "";
-      return { type: "image", attrs: { src, alt, title: token.title || null } };
+      return { type: "image", attrs: { src, alt, title: token.title || null, width } };
     },
 
     renderMarkdown: (node) => {
-      const attrs = (node.attrs ?? {}) as { src?: string; alt?: string; title?: string };
-      return attrs.src ? imageMarkdown({ src: attrs.src, alt: attrs.alt, title: attrs.title }) : "";
+      const attrs = (node.attrs ?? {}) as {
+        src?: string;
+        alt?: string;
+        title?: string;
+        width?: number | null;
+      };
+      return attrs.src ? imageMarkdown({ ...attrs, src: attrs.src }) : "";
     },
 
     addProseMirrorPlugins() {
@@ -471,6 +610,11 @@ export function ImageExtension(options: ImageOptions = {}): EditorExtension<Node
             children: jsx(ImageIcon, { size: 18 }),
           })
       : undefined,
+    contextOverlay: {
+      label: "Image",
+      target: selectedImage,
+      element: (editor, node) => jsx(ImageResize, { editor, node }),
+    },
     nodeBubble: (editor: Ref<Tiptap | null>) => {
       const selection = editor.get?.state.selection;
       const alt =
