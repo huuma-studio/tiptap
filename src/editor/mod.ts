@@ -96,6 +96,13 @@ export interface EditorExtension<T extends Mark | Node | Extension> {
    * Escape back.
    */
   contextToolbar?: ContextToolbar;
+  /**
+   * Controls laid over the node the cursor is in, e.g. a table's handles
+   * for its rows and columns: shown while the editor (or the controls) has
+   * the focus, unless `toolbar={false}`. Alt+F10 in the text moves to the
+   * first of them, Escape back.
+   */
+  contextOverlay?: ContextOverlay;
 }
 
 /** A toolbar shown under the node the cursor is in (see {@linkcode EditorExtension}). */
@@ -106,6 +113,27 @@ export interface ContextToolbar {
   target: (editor: Tiptap) => number | null;
   /** Its buttons. */
   element: (editorRef: Ref<Tiptap | null>) => JSX.Element;
+}
+
+/** Controls laid over the node the cursor is in (see {@linkcode EditorExtension}). */
+export interface ContextOverlay {
+  /** Their accessible name, e.g. "Table". */
+  label: string;
+  /** Where the node they're for starts, if the cursor is in one; null hides them. */
+  target: (editor: Tiptap) => number | null;
+  /**
+   * The controls, placed in a box over the node's element (`node`): they
+   * place themselves within it, from where the node's parts are.
+   */
+  element: (editorRef: Ref<Tiptap | null>, node: HTMLElement) => JSX.Element;
+}
+
+/** Whether `target` is in the toolbar under a node or the controls over it (or their menus). */
+function inContext(target: EventTarget | null): boolean {
+  return (
+    target instanceof globalThis.Element &&
+    !!target.closest(".rich-text-editor__context, .rich-text-editor__overlay")
+  );
 }
 
 /** Numbers the editors' menus, for their ids. */
@@ -126,6 +154,7 @@ export class Editor {
   #blocks: MenuItem[] = [];
   #nodeBubbles = new Map<string, (editorRef: Ref<Tiptap | null>) => JSX.Element>();
   #contextToolbars: ContextToolbar[] = [];
+  #contextOverlays: ContextOverlay[] = [];
   #format?: ContentFormat;
 
   /** Creates an editor instance from the given set of extensions. */
@@ -145,6 +174,7 @@ export class Editor {
         this.#nodeBubbles.set(extension.extension.name, extension.nodeBubble);
       }
       if (extension.contextToolbar) this.#contextToolbars.push(extension.contextToolbar);
+      if (extension.contextOverlay) this.#contextOverlays.push(extension.contextOverlay);
     });
     // Without formats of selected text, the bubble has all the buttons.
     if (!this.#bubbleElements.length) this.#bubbleElements = this.#toolbarElements;
@@ -398,13 +428,24 @@ export class Editor {
         slashMenu ||
         triggerMenus.length > 0 ||
         inserter ||
-        this.#contextToolbars.length > 0;
+        this.#contextToolbars.length > 0 ||
+        this.#contextOverlays.length > 0;
       const resized =
         floats && wrapperRef.get && typeof ResizeObserver === "function"
           ? new ResizeObserver(() => updateRevision())
           : null;
       if (resized && wrapperRef.get) resized.observe(wrapperRef.get);
+      // The focus leaving the text for the toolbar or the controls of the
+      // node: they stay. Known before the editor hears of the blur (this
+      // listens first, capturing), as it renders without them otherwise,
+      // and they'd be made again, their menus closed.
+      const wrapper = wrapperRef.get;
+      const leaving = (event: FocusEvent) => {
+        if (inContext(event.relatedTarget)) inContextRef.set = true;
+      };
+      wrapper?.addEventListener("blur", leaving, true);
       return () => {
+        wrapper?.removeEventListener("blur", leaving, true);
         resized?.disconnect();
         return editorRef.get?.destroy();
       };
@@ -414,9 +455,6 @@ export class Editor {
     const staysInside = (event: FocusEvent) =>
       event.relatedTarget instanceof globalThis.Node &&
       !!wrapperRef.get?.contains(event.relatedTarget);
-    /** Whether `target` is in the toolbar under a node (or one of its menus). */
-    const inContext = (target: EventTarget | null) =>
-      target instanceof globalThis.Element && !!target.closest(".rich-text-editor__context");
     /** Sets whether the focus is in that toolbar, rendering again on a change. */
     const contextFocus = (inside: boolean) => {
       if (inContextRef.get === inside) return;
@@ -559,8 +597,17 @@ export class Editor {
         ? place($from.pos)
         : null;
 
-    // The toolbar of the node the cursor is in (e.g. a table), under it.
+    // The toolbar of the node the cursor is in (e.g. a table), under it,
+    // and the controls over it.
     let context: { toolbar: ContextToolbar; top: number; left: number } | null = null;
+    let overlay: {
+      overlay: ContextOverlay;
+      node: HTMLElement;
+      top: number;
+      left: number;
+      width: number;
+      height: number;
+    } | null = null;
     if (
       toolbar !== false &&
       tiptap &&
@@ -569,13 +616,32 @@ export class Editor {
       wrapper &&
       !tiptap.isDestroyed
     ) {
-      for (const toolbar of this.#contextToolbars) {
-        const pos = toolbar.target(tiptap);
+      const box = wrapper.getBoundingClientRect();
+      /** The element of the node a toolbar or overlay is for, if the cursor is in one. */
+      const nodeOf = (target: (editor: Tiptap) => number | null) => {
+        const pos = target(tiptap);
         const node = pos === null ? null : tiptap.view.nodeDOM(pos);
-        if (!(node instanceof globalThis.HTMLElement)) continue;
+        return node instanceof globalThis.HTMLElement ? node : null;
+      };
+      for (const toolbar of this.#contextToolbars) {
+        const node = nodeOf(toolbar.target);
+        if (!node) continue;
         const at = node.getBoundingClientRect();
-        const box = wrapper.getBoundingClientRect();
         context = { toolbar, top: at.bottom - box.top + 6, left: at.left - box.left };
+        break;
+      }
+      for (const each of this.#contextOverlays) {
+        const node = nodeOf(each.target);
+        if (!node) continue;
+        const at = node.getBoundingClientRect();
+        overlay = {
+          overlay: each,
+          node,
+          top: at.top - box.top,
+          left: at.left - box.left,
+          width: at.width,
+          height: at.height,
+        };
         break;
       }
     }
@@ -604,7 +670,7 @@ export class Editor {
       "on-keydown": (event: KeyboardEvent) => {
         if (!event.altKey || event.key !== "F10" || inContext(event.target)) return;
         const first = wrapperRef.get?.querySelector<HTMLElement>(
-          ".rich-text-editor__context button:not([disabled])",
+          ":is(.rich-text-editor__context, .rich-text-editor__overlay) button:not([disabled])",
         );
         if (!first) return;
         event.preventDefault();
@@ -639,6 +705,20 @@ export class Editor {
               label: context.toolbar.label,
               children: [context.toolbar.element(editorRef)],
             }),
+          }),
+        overlay &&
+          jsx("div", {
+            class: "rich-text-editor__overlay",
+            role: "group",
+            "aria-label": overlay.overlay.label,
+            style: `top: ${overlay.top}px; left: ${overlay.left}px; width: ${overlay.width}px; height: ${overlay.height}px`,
+            // Escape: back to the text, where the cursor was.
+            "on-keydown": (event: KeyboardEvent) => {
+              if (event.key !== "Escape" || !tiptap) return;
+              event.preventDefault();
+              tiptap.commands.focus();
+            },
+            children: overlay.overlay.element(editorRef, overlay.node),
           }),
         match &&
           menuAt &&

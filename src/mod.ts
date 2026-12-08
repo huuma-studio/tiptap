@@ -197,6 +197,132 @@ const styles = css`
     background-color: var(--color-primary-50, rgb(0 0 0 / 0.05));
   }
 
+  /* The cell the cursor is in, while the editor (or its table's handles) has the focus. */
+  .rich-text-editor:focus-within .tiptap :is(td, th).rich-text-editor__cell--active {
+    box-shadow: inset 0 0 0 2px var(--color-primary-500, rgb(0 0 0 / 0.5));
+  }
+
+  /* Controls over the node the cursor is in (contextOverlay): only they take the pointer. */
+  .rich-text-editor__overlay {
+    position: absolute;
+    z-index: 24;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
+
+  /* A table's column and row handles, on its edges: they select it and open its menu. */
+  .rich-text-editor__table-handle {
+    position: absolute;
+    padding: 0;
+    border: none;
+    border-radius: 9999px;
+    background-color: var(--color-primary-200, rgb(0 0 0 / 0.2));
+    transform: translate(-50%, -50%);
+    cursor: grab;
+    /* Dragged by touch too, not scrolling the page. */
+    touch-action: none;
+
+    /* Easier to hit than to see. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -0.375rem;
+    }
+
+    &.rich-text-editor__table-handle--column {
+      width: 2rem;
+      height: 0.5rem;
+    }
+
+    &.rich-text-editor__table-handle--row {
+      width: 0.5rem;
+      height: 2rem;
+    }
+
+    &:hover,
+    &[aria-expanded="true"] {
+      background-color: var(--color-primary-500, rgb(0 0 0 / 0.5));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary-400, rgb(0 0 0 / 0.4));
+      outline-offset: 2px;
+    }
+  }
+
+  /* Where a column or a row dragged by its handle lands. */
+  .rich-text-editor__overlay > .rich-text-editor__table-drop {
+    position: absolute;
+    pointer-events: none;
+    background-color: var(--color-primary-500, rgb(0 0 0 / 0.5));
+    border-radius: 9999px;
+
+    &.rich-text-editor__table-drop--column {
+      margin-left: -0.125rem;
+      border-left: 0.25rem solid var(--color-primary-500, rgb(0 0 0 / 0.5));
+    }
+
+    &.rich-text-editor__table-drop--row {
+      margin-top: -0.125rem;
+      border-top: 0.25rem solid var(--color-primary-500, rgb(0 0 0 / 0.5));
+    }
+  }
+
+  /* A dot on a table's edge, beside the cell: a + on hover, inserting a column or a row there. */
+  .rich-text-editor__table-insert {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: none;
+    border-radius: 9999px;
+    background-color: transparent;
+    color: white;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      position: absolute;
+      width: 0.375rem;
+      height: 0.375rem;
+      border-radius: 9999px;
+      background-color: var(--color-primary-300, rgb(0 0 0 / 0.3));
+    }
+
+    svg {
+      position: relative;
+      opacity: 0;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--color-primary-600, rgb(0 0 0 / 0.7));
+      outline: none;
+
+      &::before {
+        display: none;
+      }
+
+      svg {
+        opacity: 1;
+      }
+    }
+  }
+
+  .rich-text-editor__context-menu .rich-text-editor__menu-danger {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.1));
+    padding-top: 0.5rem;
+    color: var(--color-red-600, rgb(185 28 28));
+  }
+
   :where(.dark, .dark *)
     :is(
       .rich-text-editor__bubble,
