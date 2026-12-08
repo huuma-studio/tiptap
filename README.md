@@ -106,9 +106,12 @@ const pages: TriggerMenu = {
 Extensions of an app's own add blocks to the slash menu with `blocks:
 MenuItem[]`, their toolbar button to the bubble with `bubble: true`, and a
 toolbar for the node the cursor is in with `contextToolbar: { label, target,
-element }` (`target(editor)` returns where that node starts, or null), as the
-table does. Alt+F10 in the text moves to that toolbar and Escape goes back;
-`toolbar={false}` hides it, as it does every toolbar.
+element }` (`target(editor)` returns where that node starts, or null), and
+controls laid over that node with `contextOverlay: { label, target, element }`
+(`element(editorRef, node)` places them within the box over `node`, the
+node's element), as the table does. Alt+F10 in the text moves to the toolbar
+or the controls and Escape goes back; `toolbar={false}` hides them, as it
+does every toolbar.
 
 ### Read-only
 
@@ -276,12 +279,17 @@ with `--rich-text-editor-border: none`.
   `TaskListExtensions` for task lists (`- [x] done`)
 - `@huuma/tiptap/nodes/code-block` — Fenced code blocks
 - `@huuma/tiptap/nodes/blockquote` — Blockquotes
-- `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header.
-  While the cursor is in a table, a toolbar under it has a Row and a Column
-  menu (insert above/below or left/right, move, delete) and deletes the table.
-  From the keyboard: Alt+F10 to the toolbar, Enter opens a menu, the arrows
-  move in it, Escape goes back. A first row of header cells stays first, as Markdown tables need it. Also
-  exports `tableActions(state)`, `moveRow(by)` and `moveColumn(by)`
+- `@huuma/tiptap/nodes/table` — Table, table row, table cell, and table header,
+  edited as in Slack's canvases: the cell the cursor is in is outlined; a
+  handle on the top edge of its column and one on the left edge of its row
+  select the column or the row and open its menu (insert, move, delete;
+  delete the table), and dragged, move it (a line shows where it lands);
+  dots on the edges beside the cell turn into a + on hover and insert a
+  column or a row there. From the keyboard: Alt+F10 to
+  the handles, Enter opens a menu, the arrows move in it, Escape goes back. A
+  first row of header cells stays first, as Markdown tables need it. Also
+  exports `tableActions(state)`, `moveRow(by)`, `moveColumn(by)`,
+  `selectRow()` and `selectColumn()`
 - `@huuma/tiptap/nodes/horizontal-rule` — Dividers (`---`)
 - `@huuma/tiptap/nodes/image` — Images, uploaded by the app (`ImageExtension({ upload, allowSrc })`, see [Images](#images))
 
@@ -303,6 +311,14 @@ with `--rich-text-editor-border: none`.
   it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.11
+
+Nothing has to change: 0.12 edits tables as Slack's canvases do, with
+handles on the table (click for a menu, drag to move) instead of the toolbar under it (see the table under
+[Nodes](#nodes)), and adds `contextOverlay` for extensions' own controls
+over a node. Apps that styled `.rich-text-editor__context` for the table can
+drop that; `contextToolbar` stays for extensions that use it.
 
 ## Upgrading from 0.11.0
 
