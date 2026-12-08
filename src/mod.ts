@@ -126,8 +126,85 @@ const styles = css`
       outline-offset: 1px;
     }
   }
+  /* The toolbar under the node the cursor is in, e.g. a table's (contextToolbar). */
+  .rich-text-editor__context {
+    position: absolute;
+    z-index: 25;
+    background-color: var(--rich-text-editor-popover-bg-color, white);
+    border: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.1));
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.1);
+    white-space: nowrap;
+
+    .rich-text-editor__toolbar {
+      margin: 0;
+      list-style: none;
+      align-items: center;
+    }
+  }
+
+  .rich-text-editor__context__menu-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    font: inherit;
+    font-size: var(--text-sm, 0.875rem);
+
+    &[aria-expanded="true"] {
+      background-color: var(--color-primary-100, rgb(0 0 0 / 0.1));
+    }
+  }
+
+  .rich-text-editor__context-menu {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    padding: 0.375rem 0;
+    background-color: var(--rich-text-editor-popover-bg-color, white);
+    border: 1px solid var(--color-primary-100, rgb(0 0 0 / 0.1));
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+    font-size: var(--text-sm, 0.875rem);
+
+    button {
+      padding: 0.375rem 0.75rem;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover:not(:disabled),
+      &:focus-visible {
+        background-color: var(--color-primary-50, rgb(0 0 0 / 0.05));
+        outline: none;
+      }
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+    }
+  }
+
+  /* Cells selected together (dragging across them). */
+  .tiptap :is(td, th).selectedCell {
+    background-color: var(--color-primary-50, rgb(0 0 0 / 0.05));
+  }
+
   :where(.dark, .dark *)
-    :is(.rich-text-editor__bubble, .rich-text-editor__menu, .rich-text-editor__inserter) {
+    :is(
+      .rich-text-editor__bubble,
+      .rich-text-editor__menu,
+      .rich-text-editor__inserter,
+      .rich-text-editor__context,
+      .rich-text-editor__context-menu
+    ) {
     background-color: var(--rich-text-editor-popover-bg-color, rgb(28 33 40));
   }
   /* Text that's a link by its pattern (@huuma/tiptap/pattern-link). */

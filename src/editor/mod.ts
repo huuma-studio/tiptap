@@ -89,6 +89,23 @@ export interface EditorExtension<T extends Mark | Node | Extension> {
    * text), when the editor has a toolbar: the bubble a selected node gets.
    */
   nodeBubble?: (editorRef: Ref<Tiptap | null>) => JSX.Element;
+  /**
+   * A toolbar for the node the cursor is in, e.g. a table's rows and
+   * columns: shown under that node while the editor (or the toolbar) has
+   * the focus, unless `toolbar={false}`. Alt+F10 in the text moves to it,
+   * Escape back.
+   */
+  contextToolbar?: ContextToolbar;
+}
+
+/** A toolbar shown under the node the cursor is in (see {@linkcode EditorExtension}). */
+export interface ContextToolbar {
+  /** Its accessible name, e.g. "Table". */
+  label: string;
+  /** Where the node it's for starts, if the cursor is in one; null hides it. */
+  target: (editor: Tiptap) => number | null;
+  /** Its buttons. */
+  element: (editorRef: Ref<Tiptap | null>) => JSX.Element;
 }
 
 /** Numbers the editors' menus, for their ids. */
@@ -108,6 +125,7 @@ export class Editor {
   #bubbleElements: ((editorRef: Ref<Tiptap | null>) => JSX.Element)[] = [];
   #blocks: MenuItem[] = [];
   #nodeBubbles = new Map<string, (editorRef: Ref<Tiptap | null>) => JSX.Element>();
+  #contextToolbars: ContextToolbar[] = [];
   #format?: ContentFormat;
 
   /** Creates an editor instance from the given set of extensions. */
@@ -126,6 +144,7 @@ export class Editor {
       if (extension.nodeBubble) {
         this.#nodeBubbles.set(extension.extension.name, extension.nodeBubble);
       }
+      if (extension.contextToolbar) this.#contextToolbars.push(extension.contextToolbar);
     });
     // Without formats of selected text, the bubble has all the buttons.
     if (!this.#bubbleElements.length) this.#bubbleElements = this.#toolbarElements;
@@ -288,6 +307,9 @@ export class Editor {
     const activeRef = $ref<{ key: string; index: number }>({ key: "", index: 0 });
     const dismissedRef = $ref<string | null>(null);
     const keysRef = $ref<(event: KeyboardEvent) => boolean>(() => false);
+    // Whether the focus is in the toolbar under a node (reached with Alt+F10):
+    // it stays while the focus is there, though the text no longer has it.
+    const inContextRef = $ref(false);
 
     function updateRevision() {
       revision$.set(revision$.get() + 1);
@@ -371,7 +393,12 @@ export class Editor {
       }
       // What floats over the text is placed from where the text is: placed
       // again when the editor's size changes (text wraps differently).
-      const floats = toolbar === "bubble" || slashMenu || triggerMenus.length > 0 || inserter;
+      const floats =
+        toolbar === "bubble" ||
+        slashMenu ||
+        triggerMenus.length > 0 ||
+        inserter ||
+        this.#contextToolbars.length > 0;
       const resized =
         floats && wrapperRef.get && typeof ResizeObserver === "function"
           ? new ResizeObserver(() => updateRevision())
@@ -387,6 +414,15 @@ export class Editor {
     const staysInside = (event: FocusEvent) =>
       event.relatedTarget instanceof globalThis.Node &&
       !!wrapperRef.get?.contains(event.relatedTarget);
+    /** Whether `target` is in the toolbar under a node (or one of its menus). */
+    const inContext = (target: EventTarget | null) =>
+      target instanceof globalThis.Element && !!target.closest(".rich-text-editor__context");
+    /** Sets whether the focus is in that toolbar, rendering again on a change. */
+    const contextFocus = (inside: boolean) => {
+      if (inContextRef.get === inside) return;
+      inContextRef.set = inside;
+      updateRevision();
+    };
 
     const toolbarElements =
       toolbar === true
@@ -523,6 +559,27 @@ export class Editor {
         ? place($from.pos)
         : null;
 
+    // The toolbar of the node the cursor is in (e.g. a table), under it.
+    let context: { toolbar: ContextToolbar; top: number; left: number } | null = null;
+    if (
+      toolbar !== false &&
+      tiptap &&
+      (tiptap.isFocused || inContextRef.get) &&
+      tiptap.isEditable &&
+      wrapper &&
+      !tiptap.isDestroyed
+    ) {
+      for (const toolbar of this.#contextToolbars) {
+        const pos = toolbar.target(tiptap);
+        const node = pos === null ? null : tiptap.view.nodeDOM(pos);
+        if (!(node instanceof globalThis.HTMLElement)) continue;
+        const at = node.getBoundingClientRect();
+        const box = wrapper.getBoundingClientRect();
+        context = { toolbar, top: at.bottom - box.top + 6, left: at.left - box.left };
+        break;
+      }
+    }
+
     return jsx("div", {
       bind: wrapperRef,
       class: [
@@ -534,12 +591,24 @@ export class Editor {
         .filter(Boolean)
         .join(" "),
       "on-focusin": (event: FocusEvent) => {
+        contextFocus(inContext(event.target));
         const { focus } = handlersRef.get;
         if (focus && editorRef.get && !staysInside(event)) focus(editorRef.get, event);
       },
       "on-focusout": (event: FocusEvent) => {
+        if (!inContext(event.relatedTarget)) contextFocus(false);
         const { blur } = handlersRef.get;
         if (blur && editorRef.get && !staysInside(event)) blur(editorRef.get, event);
+      },
+      // Alt+F10 in the text: to the toolbar under the node the cursor is in.
+      "on-keydown": (event: KeyboardEvent) => {
+        if (!event.altKey || event.key !== "F10" || inContext(event.target)) return;
+        const first = wrapperRef.get?.querySelector<HTMLElement>(
+          ".rich-text-editor__context button:not([disabled])",
+        );
+        if (!first) return;
+        event.preventDefault();
+        first.focus();
       },
       children: [
         !!toolbarElements?.length &&
@@ -554,6 +623,21 @@ export class Editor {
               children: nodeAt
                 ? [nodeBubble!(editorRef)]
                 : this.#bubbleElements.map((element) => element(editorRef)),
+            }),
+          }),
+        context &&
+          jsx("div", {
+            class: "rich-text-editor__context",
+            style: `top: ${context.top}px; left: ${context.left}px`,
+            // Escape: back to the text, where the cursor was.
+            "on-keydown": (event: KeyboardEvent) => {
+              if (event.key !== "Escape" || !tiptap) return;
+              event.preventDefault();
+              tiptap.commands.focus();
+            },
+            children: jsx(ToolBar, {
+              label: context.toolbar.label,
+              children: [context.toolbar.element(editorRef)],
             }),
           }),
         match &&
