@@ -601,6 +601,32 @@ const styles = css`
     }
   }
 
+  /* A widget (nodes/widget.ts): a card saying what it shows; the app may show it live. */
+  .rich-text-editor__widget {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border: 1px dashed var(--color-gray-300, rgb(0 0 0 / 0.2));
+    border-radius: 0.75rem;
+    background-color: var(--color-gray-50, rgb(0 0 0 / 0.03));
+    cursor: default;
+    user-select: none;
+  }
+  .rich-text-editor__widget-label {
+    font-weight: 600;
+  }
+  .rich-text-editor__widget-detail {
+    font-size: 0.875em;
+    color: var(--color-gray-500, rgb(0 0 0 / 0.55));
+  }
+  .tiptap .rich-text-editor__widget.ProseMirror-selectednode {
+    outline: 2px solid var(--color-primary-500, rgb(0 0 0 / 0.5));
+    outline-offset: 2px;
+  }
+
   /* The handle on a selected image's right edge, resizing it. */
   .rich-text-editor__image-resize {
     position: absolute;
