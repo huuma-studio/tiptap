@@ -244,6 +244,51 @@ const ImagesExtension = ImageExtension({
 The extension's `nodeBubble` is what makes the bubble: an extension of an
 app's own can give its selected nodes buttons the same way.
 
+### Widgets
+
+`@huuma/tiptap/nodes/widget` adds blocks the app fills itself, e.g. a
+project's tasks: a widget is a type and its settings (JSON), kept in Markdown
+as a fenced block, which other Markdown readers show as code:
+
+````md
+```widget tasks
+{"project":"p1","column":"open"}
+```
+````
+
+```tsx
+import { splitWidgets, WidgetExtension } from "@huuma/tiptap/nodes/widget";
+
+const Widgets = WidgetExtension({
+  widgets: [
+    {
+      type: "tasks",
+      label: "Tasks",
+      icon: ListChecksIcon,
+      initial: () => ({ column: "open" }),
+      // What the widget's card says while it's edited.
+      describe: (config) => `${config.projectName} · open tasks`,
+    },
+  ],
+  // Ask for the settings, e.g. in a dialog; `update` saves them.
+  onEdit: (widget, { update, remove, added }) => openSettings(widget, update, remove, added),
+});
+```
+
+- **Adding.** Each type is a block in the slash menu; picking it inserts the
+  widget with its `initial` settings and calls `onEdit` with `added: true`
+  (an app can `remove` it again if its settings are cancelled).
+- **Editing.** In the editor a widget is a card with its `label` and
+  `describe`; a selected one has a Settings button in its bubble, and a
+  double click opens its settings too. `update` and `remove` act on that
+  widget wherever it is by then, and do nothing once it's gone.
+- **Showing it live.** Read-only, a widget is the same card. To show widgets
+  as the app's own components, split the document with
+  `splitWidgets(markdownToJSON(text, extensions))`: the widgets alone, and the
+  blocks between them, each rendered with `RichTextEditor` (`content` takes
+  their JSON). A type the extension doesn't know shows as "Not available
+  here" and keeps its Markdown; settings that aren't a JSON object are `{}`.
+
 ## Theming
 
 The registered stylesheet is token-driven: toolbar buttons, active states, code,
@@ -300,6 +345,9 @@ with `--rich-text-editor-border: none`.
   `selectRow()` and `selectColumn()`
 - `@huuma/tiptap/nodes/horizontal-rule` — Dividers (`---`)
 - `@huuma/tiptap/nodes/image` — Images, uploaded by the app (`ImageExtension({ upload, allowSrc })`, see [Images](#images))
+- `@huuma/tiptap/nodes/widget` — Blocks the app fills itself, kept as
+  ```` ```widget <type> ```` fenced blocks (`WidgetExtension({ widgets, onEdit })`,
+  see [Widgets](#widgets))
 
 ### Marks
 
@@ -319,6 +367,11 @@ with `--rich-text-editor-border: none`.
   it's edited, e.g. wiki links (`[[Page title]]`) or issue numbers; the text
   stays as it is. `PatternLinkExtension({ pattern, link })`, and
   `refreshPatternLinks(editor)` when where they go changes
+
+## Upgrading from 0.13
+
+Nothing has to change: 0.14 adds widgets (see [Widgets](#widgets)). Without
+the widget extension, a ```` ```widget ```` block stays a code block.
 
 ## Upgrading from 0.12
 
