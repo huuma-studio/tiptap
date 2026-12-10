@@ -167,10 +167,11 @@ function widgetNode(options: WidgetOptions) {
         new Plugin({
           key: new PluginKey("widgetSettings"),
           props: {
-            // A double-click on a widget opens its settings.
-            handleDoubleClickOn: (_view, pos, node) => {
+            // A double-click on a widget opens its settings: the widget's
+            // own position (nodePos), not where in it the click was (pos).
+            handleDoubleClickOn: (_view, _pos, node, nodePos) => {
               if (node.type.name !== "widget" || !options.onEdit) return false;
-              editWidget(editor, options, pos, false);
+              editWidget(editor, options, nodePos, false);
               return true;
             },
           },

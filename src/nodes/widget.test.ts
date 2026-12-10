@@ -146,13 +146,24 @@ test("update and remove find the widget after other edits, and do nothing once i
 
 test("a double-click on a widget, or its bubble's Settings, opens its settings", () => {
   const onEdit = vi.fn<NonNullable<WidgetOptions["onEdit"]>>();
-  const editor = editorWith(source, { onEdit });
+  // Two widgets next to each other: a click at the end of the first is where the second starts.
+  const editor = editorWith(
+    'Before\n\n```widget tasks\n{"project":"p1","column":"open"}\n```\n\n```widget tasks\n{"project":"p9"}\n```',
+    { onEdit },
+  );
   const pos = widgetAt(editor);
+  const node = editor.state.doc.nodeAt(pos)!;
+  expect(editor.state.doc.nodeAt(pos + node.nodeSize)?.type.name).toBe("widget");
   const handled = editor.view.someProp("handleDoubleClickOn", (handle) =>
-    handle(editor.view, pos, editor.state.doc.nodeAt(pos)!, pos, new MouseEvent("dblclick"), true),
+    // ProseMirror gives where the click was (here: its end) and where the widget is.
+    handle(editor.view, pos + node.nodeSize, node, pos, new MouseEvent("dblclick"), true),
   );
   expect(handled).toBe(true);
   expect(onEdit).toHaveBeenCalledTimes(1);
+  expect(onEdit.mock.calls[0]![0].config).toEqual({ project: "p1", column: "open" });
+  onEdit.mock.calls[0]![1].update({ project: "p2" });
+  expect(editor.getMarkdown()).toContain('{"project":"p2"}');
+  expect(editor.getMarkdown()).toContain('{"project":"p9"}');
 
   editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)));
   const bubble = WidgetExtension({ widgets: [tasks], onEdit }).nodeBubble!({
@@ -160,10 +171,7 @@ test("a double-click on a widget, or its bubble's Settings, opens its settings",
   } as never);
   (bubble as unknown as { props: { "on-click": () => void } }).props["on-click"]();
   expect(onEdit).toHaveBeenCalledTimes(2);
-  expect(onEdit.mock.calls[1]![0]).toEqual({
-    type: "tasks",
-    config: { project: "p1", column: "open" },
-  });
+  expect(onEdit.mock.calls[1]![0]).toEqual({ type: "tasks", config: { project: "p2" } });
 });
 
 test("without onEdit, there's no Settings and a double-click does nothing", () => {
